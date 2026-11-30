@@ -21,6 +21,14 @@ const SPEECH_LOCALES: Record<LanguageCode, string[]> = {
 const SPEECH_RATE = 0.95;
 
 /**
+ * Mobile browsers sometimes accept an utterance and then never start it (for
+ * example when the selected voice is not actually installed). If no `start`
+ * event arrives within this window we switch to the network voice instead of
+ * leaving the button pulsing forever.
+ */
+const SPEECH_START_TIMEOUT_MS = 1500;
+
+/**
  * Many Windows installs only ship voices for the system language (for example
  * Polish) and English. Speaking Spanish with that default voice gives the
  * words a Polish accent, so when no device voice matches the card language we
@@ -29,6 +37,14 @@ const SPEECH_RATE = 0.95;
  */
 const ONLINE_TTS_PATH = "/api/tts";
 const ONLINE_TTS_CHUNK_LENGTH = 180;
+
+/**
+ * A very short silent WAV. Playing it once inside a real tap unlocks the
+ * reusable audio element on iOS. If the device voice then fails silently, the
+ * network fallback can still start without another tap.
+ */
+const SILENT_AUDIO_SRC =
+  "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 
 function normalizeLang(value: string): string {
   return value.replace(/_/g, "-").toLowerCase();
@@ -140,9 +156,14 @@ function getSupportServerSnapshot() {
 
 /**
  * Thin wrapper around `window.speechSynthesis` with a network voice fallback.
- * No API keys and no extra dependency: the device voices speak each language
- * with the accent they were installed with, and only when the device has no
- * voice for a language do we stream it from the server's TTS proxy.
+ *
+ * Mobile is the tricky part:
+ * - `getVoices()` is often empty on the first tap, especially on iOS Safari.
+ * - iOS only allows `speechSynthesis.speak()` and `audio.play()` from inside
+ *   the tap handler. Waiting for `voiceschanged` or a timeout makes the call
+ *   silent, so we must decide immediately.
+ * - A reused DOM audio element is unlocked by the first tap, which also lets
+ *   subsequent chunks of a long sentence keep playing.
  */
 export function useSpeech(): SpeechController {
   // Support is read from the browser instead of being stored in state, so the
@@ -155,21 +176,64 @@ export function useSpeech(): SpeechController {
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // The device voice list can be empty at first and `voiceschanged` is not
+  // reliable on iOS, so remember the last non-empty list we saw.
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   // Every new request bumps this token so late callbacks from a previous
   // utterance or audio stream cannot start playing again.
   const requestRef = useRef(0);
 
-  const stopAudio = useCallback(() => {
-    const audio = audioRef.current;
-    audioRef.current = null;
-    if (!audio) return;
+  const ensureAudio = useCallback((): HTMLAudioElement | null => {
+    if (typeof document === "undefined") return null;
+    if (audioRef.current) return audioRef.current;
 
+    const audio = document.createElement("audio");
+    audio.preload = "auto";
+    audio.setAttribute("playsinline", "");
+    audio.style.display = "none";
+    document.body.appendChild(audio);
+    audioRef.current = audio;
+    return audio;
+  }, []);
+
+  const resetAudio = useCallback((audio: HTMLAudioElement) => {
     audio.onended = null;
     audio.onerror = null;
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
   }, []);
+
+  const stopAudio = useCallback(() => {
+    if (audioRef.current) resetAudio(audioRef.current);
+  }, [resetAudio]);
+
+  const audioPrimedRef = useRef(false);
+
+  const primeAudio = useCallback(() => {
+    if (audioPrimedRef.current) return;
+
+    const audio = ensureAudio();
+    if (!audio) return;
+
+    audioPrimedRef.current = true;
+    // Keep the element and its source; replacing `src` later is allowed once
+    // WebKit has seen the element played from a user gesture.
+    audio.onended = () => audio.pause();
+    audio.onerror = () => {
+      audioPrimedRef.current = false;
+      audio.pause();
+    };
+    audio.src = SILENT_AUDIO_SRC;
+    audio.load();
+
+    void audio.play().catch(() => {
+      audioPrimedRef.current = false;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    });
+  }, [ensureAudio]);
 
   const stop = useCallback(() => {
     requestRef.current += 1;
@@ -183,6 +247,24 @@ export function useSpeech(): SpeechController {
     setSpeakingKey(null);
   }, [stopAudio]);
 
+  // Warm the voice list as early as possible. By the time a session starts
+  // the likely voices are already cached, even if this browser only fills the
+  // list asynchronously.
+  useEffect(() => {
+    if (!supported) return;
+
+    const synth = window.speechSynthesis;
+    const updateVoices = () => {
+      const voices = synth.getVoices();
+      if (voices.length > 0) voicesRef.current = voices;
+    };
+
+    updateVoices();
+    synth.addEventListener("voiceschanged", updateVoices);
+
+    return () => synth.removeEventListener("voiceschanged", updateVoices);
+  }, [supported]);
+
   useEffect(() => {
     if (!supported) return;
 
@@ -190,18 +272,16 @@ export function useSpeech(): SpeechController {
       requestRef.current += 1;
       utteranceRef.current = null;
 
-      const audio = audioRef.current;
-      audioRef.current = null;
-      if (audio) {
-        audio.onended = null;
-        audio.onerror = null;
-        audio.pause();
-        audio.removeAttribute("src");
+      if (audioRef.current) {
+        resetAudio(audioRef.current);
+        audioRef.current.remove();
+        audioRef.current = null;
       }
+      audioPrimedRef.current = false;
 
       window.speechSynthesis.cancel();
     };
-  }, [supported]);
+  }, [supported, resetAudio]);
 
   const speak = useCallback(
     (text: string, language: LanguageCode, key?: string) => {
@@ -215,16 +295,86 @@ export function useSpeech(): SpeechController {
       requestRef.current = token;
       utteranceRef.current = null;
       stopAudio();
-      synth?.cancel();
+
+      // Chrome on Android can drop the next utterance when `cancel()` is
+      // called while nothing is speaking, so only cancel real work.
+      if (synth && (synth.speaking || synth.pending)) synth.cancel();
 
       const nextKey = key ?? phrase;
       setSpeakingKey(nextKey);
 
+      let started = false;
+      let startTimer = 0;
+      let triedOnline = false;
+      let triedSystem = false;
+
+      const clearStartTimer = () => {
+        if (startTimer) {
+          window.clearTimeout(startTimer);
+          startTimer = 0;
+        }
+      };
+
       const finish = () => {
         if (requestRef.current !== token) return;
+        clearStartTimer();
         utteranceRef.current = null;
         stopAudio();
         setSpeakingKey(null);
+      };
+
+      const speakOnline = () => {
+        if (requestRef.current !== token) return;
+        triedOnline = true;
+
+        const chunks = chunkText(phrase, ONLINE_TTS_CHUNK_LENGTH);
+
+        const play = (index: number) => {
+          if (requestRef.current !== token) return;
+          if (index >= chunks.length) {
+            finish();
+            return;
+          }
+
+          const audio = ensureAudio();
+          if (!audio) {
+            finish();
+            return;
+          }
+
+          let failureHandled = false;
+          const handleFailure = () => {
+            if (failureHandled || requestRef.current !== token) return;
+            failureHandled = true;
+
+            // Last resort when the network voice is unavailable: let the
+            // system default read it, even if the accent is not perfect.
+            if (index === 0 && !triedSystem) {
+              stopAudio();
+              speakWithSystem(null);
+              return;
+            }
+
+            finish();
+          };
+
+          audio.onended = () => {
+            if (requestRef.current !== token) return;
+            play(index + 1);
+          };
+          audio.onerror = handleFailure;
+
+          audio.src = onlineSpeechUrl(chunks[index], language);
+          audio.load();
+
+          void audio.play().catch((error: unknown) => {
+            if (requestRef.current !== token) return;
+            console.warn("Online pronunciation could not be played", error);
+            handleFailure();
+          });
+        };
+
+        play(0);
       };
 
       const speakWithSystem = (voice: SpeechSynthesisVoice | null) => {
@@ -233,6 +383,8 @@ export function useSpeech(): SpeechController {
           finish();
           return;
         }
+
+        triedSystem = true;
 
         const utterance = new SpeechSynthesisUtterance(phrase);
         if (voice) {
@@ -244,46 +396,48 @@ export function useSpeech(): SpeechController {
         utterance.rate = SPEECH_RATE;
         utterance.pitch = 1;
 
+        utterance.onstart = () => {
+          started = true;
+          clearStartTimer();
+        };
+        utterance.onend = () => {
+          finish();
+        };
+        utterance.onerror = () => {
+          finish();
+        };
+
         utteranceRef.current = utterance;
-        utterance.onend = finish;
-        utterance.onerror = finish;
 
-        synth.speak(utterance);
-      };
+        try {
+          synth.speak(utterance);
+        } catch (error) {
+          console.warn("Device pronunciation failed", error);
+          finish();
+          return;
+        }
 
-      const speakOnline = () => {
-        if (requestRef.current !== token) return;
+        // Do not leave the button pulsing forever when a mobile browser
+        // acknowledges the utterance but never starts it.
+        startTimer = window.setTimeout(() => {
+          startTimer = 0;
+          if (requestRef.current !== token || started) return;
 
-        const chunks = chunkText(phrase, ONLINE_TTS_CHUNK_LENGTH);
+          // Detach the handlers first: cancelling can fire `end`/`error`
+          // asynchronously and would otherwise stop the online fallback.
+          utterance.onstart = null;
+          utterance.onend = null;
+          utterance.onerror = null;
+          utteranceRef.current = null;
+          synth.cancel();
 
-        const play = (index: number) => {
-          if (requestRef.current !== token) return;
-          if (index >= chunks.length) {
+          if (triedOnline || typeof navigator === "undefined" || !navigator.onLine) {
             finish();
             return;
           }
 
-          const audio = new Audio(onlineSpeechUrl(chunks[index], language));
-          audioRef.current = audio;
-
-          audio.onended = () => {
-            if (requestRef.current !== token) return;
-            play(index + 1);
-          };
-          audio.onerror = () => {
-            if (requestRef.current !== token) return;
-            console.warn("Online pronunciation is unavailable");
-            finish();
-          };
-
-          void audio.play().catch(() => {
-            if (requestRef.current !== token) return;
-            console.warn("Online pronunciation could not be played");
-            finish();
-          });
-        };
-
-        play(0);
+          speakOnline();
+        }, SPEECH_START_TIMEOUT_MS);
       };
 
       const startWithVoices = (voices: SpeechSynthesisVoice[]) => {
@@ -291,13 +445,16 @@ export function useSpeech(): SpeechController {
 
         const voice = pickVoice(voices, language);
         if (voice) {
+          // Unlock the reusable audio element now, inside the tap, so a silent
+          // device voice can still fall back to the network voice.
+          primeAudio();
           speakWithSystem(voice);
           return;
         }
 
-        // No device voice speaks this language, so the default voice would
-        // read it with the wrong accent. Prefer the network voice when we are
-        // online; otherwise at least let the system try.
+        // No device voice speaks this language. Start the network audio now,
+        // inside the tap handler: delaying it (to wait for `voiceschanged`)
+        // makes iOS Safari block playback as an autoplay attempt.
         if (typeof navigator === "undefined" || navigator.onLine) {
           speakOnline();
         } else {
@@ -310,35 +467,15 @@ export function useSpeech(): SpeechController {
         return;
       }
 
-      const activeSynth = synth;
-      const voices = activeSynth.getVoices();
-      if (voices.length > 0) {
-        startWithVoices(voices);
-        return;
+      const voices = synth.getVoices();
+      const available = voices.length > 0 ? voices : voicesRef.current;
+      if (available.length > 0) {
+        voicesRef.current = available;
       }
 
-      // Chrome and Edge fill the voice list asynchronously. Speaking before
-      // that finishes makes them use the system default voice (Polish on a
-      // Polish Windows install), so give the list a moment to arrive.
-      let settled = false;
-      let timer = 0;
-
-      function settle() {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        activeSynth.removeEventListener("voiceschanged", onVoices);
-        startWithVoices(activeSynth.getVoices());
-      }
-
-      function onVoices() {
-        settle();
-      }
-
-      timer = window.setTimeout(settle, 400);
-      activeSynth.addEventListener("voiceschanged", onVoices);
+      startWithVoices(available);
     },
-    [stopAudio],
+    [ensureAudio, primeAudio, stopAudio],
   );
 
   return { supported, speakingKey, speak, stop };

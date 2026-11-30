@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DuplicateWordError, ValidationError } from "@/db/errors";
 import { createWord } from "@/db/words";
-import type { Dictionary, Word } from "@/db/types";
+import type { Dictionary, Word, WordSet } from "@/db/types";
 import { LANGUAGES } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 import { firstZodError, wordDraftSchema } from "@/lib/validation";
@@ -96,6 +96,7 @@ interface WordPreviewFormProps {
   dictionary: Dictionary;
   enrichment: EnrichResponse;
   setIds?: string[];
+  sets?: WordSet[];
   retrying: boolean;
   examplesLoading: boolean;
   onRetry: () => void;
@@ -110,6 +111,7 @@ export function WordPreviewForm({
   dictionary,
   enrichment,
   setIds = [],
+  sets = [],
   retrying,
   examplesLoading,
   onRetry,
@@ -128,52 +130,54 @@ export function WordPreviewForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [manualTranslation, setManualTranslation] = useState(false);
+  const [selectedSetIds, setSelectedSetIds] = useState(setIds);
 
   // Examples arrive after the translation preview opens. Falling back to the
   // first one keeps the selection valid without an extra render cycle.
   const selectedExample: AuthenticExample | undefined =
     examples.find((example) => example.id === selectedId) ?? examples[0];
 
-  // Native dictionaries are maintained by hand, so an example is optional
-  // there. For learned languages the flashcard always needs both sides.
-  const requiresExample = !dictionary.isNative;
-  const missingExample =
-    requiresExample && (!selectedExample || !selectedExample.translation.trim());
+  // An example without a translation is not useful on a flashcard. Save the
+  // word without it and let the background lookup find a translated one.
+  const usableExample =
+    selectedExample && selectedExample.translation.trim()
+      ? selectedExample
+      : undefined;
+  const needsExampleSearch = !dictionary.isNative && !usableExample;
 
   function selectExample(example: AuthenticExample) {
     setSelectedId(example.id);
     setFormError(null);
   }
 
+  function toggleSet(setId: string) {
+    setSelectedSetIds((current) =>
+      current.includes(setId)
+        ? current.filter((id) => id !== setId)
+        : [...current, setId],
+    );
+  }
+
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
 
-    if (missingExample) {
-      setFormError(
-        examplesLoading
-          ? "Czekam na przykładowe zdanie. Zapiszę je razem ze słowem."
-          : "Przykładowe zdanie z tłumaczeniem jest wymagane. Spróbuj ponownie.",
-      );
-      return;
-    }
-
-    const selectedSource = selectedExample?.source;
+    const selectedSource = usableExample?.source;
 
     const draft = {
       originalWord: enrichment.word,
       translation,
-      exampleSentence: selectedExample?.text ?? "",
-      exampleTranslation: selectedExample?.translation ?? "",
-      exampleAnswer: selectedExample?.answer ?? "",
-      exampleType: selectedExample
+      exampleSentence: usableExample?.text ?? "",
+      exampleTranslation: usableExample?.translation ?? "",
+      exampleAnswer: usableExample?.answer ?? "",
+      exampleType: usableExample
         ? selectedSource === "AI"
           ? ("ai" as const)
           : ("authentic" as const)
         : ("manual" as const),
       exampleSource: selectedSource ?? "",
-      exampleSourceUrl: selectedExample?.sourceUrl ?? "",
-      exampleAttribution: selectedExample?.attribution ?? "",
+      exampleSourceUrl: usableExample?.sourceUrl ?? "",
+      exampleAttribution: usableExample?.attribution ?? "",
     };
 
     const parsed = wordDraftSchema.safeParse(draft);
@@ -186,7 +190,7 @@ export function WordPreviewForm({
     setFormError(null);
 
     try {
-      const savedWord = await createWord(dictionary.id, parsed.data, setIds);
+      const savedWord = await createWord(dictionary.id, parsed.data, selectedSetIds);
       onSaved(savedWord);
       toast.success(`Dodano „${enrichment.word}” do słownika`);
       onClose();
@@ -237,8 +241,8 @@ export function WordPreviewForm({
         ) : null}
         <DialogTitle>Sprawdź i zapisz</DialogTitle>
         <DialogDescription>
-          Popraw tłumaczenie i sprawdź przykładowe zdanie — zapiszemy je razem
-          ze słowem w słowniku „{dictionary.name}”.
+          Popraw tłumaczenie i, jeśli jest, sprawdź przykładowe zdanie. Możesz
+          też zapisać słowo od razu — przykład dołączymy w tle.
         </DialogDescription>
       </DialogHeader>
 
@@ -345,14 +349,7 @@ export function WordPreviewForm({
         </div>
 
         <section className="grid gap-2.5" aria-labelledby="examples-heading">
-          <Label id="examples-heading">
-            Przykład zdania{" "}
-            {requiresExample ? (
-              <span className="text-destructive" aria-hidden="true">
-                *
-              </span>
-            ) : null}
-          </Label>
+          <Label id="examples-heading">Przykład zdania</Label>
 
           {examples.length > 0 ? (
             <>
@@ -378,15 +375,16 @@ export function WordPreviewForm({
                   <Loader2 className="size-3.5 animate-spin" />
                   Szukam kolejnych przykładów…
                 </p>
-              ) : missingExample ? (
-                <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-                  To zdanie nie ma jeszcze tłumaczenia. Zdanie z tłumaczeniem jest
-                  wymagane do zapisu.{" "}
+              ) : needsExampleSearch ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  To zdanie nie ma jeszcze tłumaczenia. Możesz zapisać słowo
+                  teraz — zdanie z tłumaczeniem dołączymy automatycznie, gdy je
+                  znajdziemy.{" "}
                   {!retrying ? (
                     <button
                       type="button"
                       onClick={onRetryExamples}
-                      className="underline decoration-amber-700/30 underline-offset-2 hover:no-underline dark:decoration-amber-300/30"
+                      className="underline decoration-border underline-offset-2 hover:text-foreground"
                     >
                       Spróbuj ponownie
                     </button>
@@ -401,27 +399,55 @@ export function WordPreviewForm({
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-border bg-muted/30 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
-              {requiresExample ? (
-                <>
-                  {examplesError
-                    ? `${examplesError.message} Zdanie jest wymagane, więc spróbuj ponownie.`
-                    : "Nie znaleziono zdania. Spróbuj ponownie — zdanie jest wymagane."}
-                  {!retrying ? (
-                    <button
-                      type="button"
-                      onClick={onRetryExamples}
-                      className="ml-1 underline decoration-border underline-offset-2 hover:text-foreground"
-                    >
-                      Spróbuj ponownie
-                    </button>
-                  ) : null}
-                </>
-              ) : (
-                "Brak przykładowego zdania. Możesz zapisać słowo bez przykładu."
-              )}
+              {examplesError ? `${examplesError.message} ` : ""}
+              Możesz zapisać słowo bez przykładu — poszukamy go w tle i
+              dołączymy automatycznie.
+              {!retrying ? (
+                <button
+                  type="button"
+                  onClick={onRetryExamples}
+                  className="ml-1 underline decoration-border underline-offset-2 hover:text-foreground"
+                >
+                  Spróbuj ponownie
+                </button>
+              ) : null}
             </div>
           )}
         </section>
+
+        <fieldset className="grid gap-2.5 rounded-xl border border-border/80 bg-card/40 p-3.5">
+          <legend className="px-1 text-sm font-medium">Zestawy</legend>
+          {sets.length > 0 ? (
+            <>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                Zaznacz zestawy, w których ma pojawić się to słowo.
+              </p>
+              <div className="grid gap-0.5">
+                {sets.map((set) => (
+                  <label
+                    key={set.id}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors hover:bg-muted/60"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedSetIds.includes(set.id)}
+                      onChange={() => toggleSet(set.id)}
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-sm">
+                      {set.name}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Nie masz jeszcze zestawów. Utwórz je na stronie głównej, aby
+              grupować słowa.
+            </p>
+          )}
+        </fieldset>
 
         {formError ? (
           <p
@@ -445,15 +471,7 @@ export function WordPreviewForm({
               Anuluj
             </Button>
           </DialogClose>
-          <Button
-            type="submit"
-            disabled={saving || retrying || missingExample}
-            title={
-              missingExample
-                ? "Poczekaj na przykładowe zdanie z tłumaczeniem"
-                : undefined
-            }
-          >
+          <Button type="submit" disabled={saving || retrying}>
             {saving ? <Loader2 className="animate-spin" /> : <Save />}
             Zapisz słowo
           </Button>

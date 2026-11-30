@@ -486,6 +486,13 @@ export function Dashboard() {
               </Button>
             </div>
 
+            <StudyBanner
+              count={scopedWordCount}
+              quizCount={quizCount}
+              wordSet={activeSet}
+              dictionary={selected}
+            />
+
             {activeSet ? null : (
               <section className="mt-7" aria-labelledby="sets-heading">
                 <div className="mb-3">
@@ -519,13 +526,6 @@ export function Dashboard() {
                 />
               </section>
             )}
-
-            <StudyBanner
-              count={scopedWordCount}
-              quizCount={quizCount}
-              wordSet={activeSet}
-              dictionary={selected}
-            />
           </section>
 
           <section className="mt-9">
@@ -633,6 +633,7 @@ export function Dashboard() {
             dictionary={selected}
             initialWord={addWordRequest?.initialWord ?? ""}
             setIds={activeSet && !recentActive ? [activeSet.id] : []}
+            sets={sets}
             onAdded={() => updateSearch("")}
           />
           <SetFormDialog

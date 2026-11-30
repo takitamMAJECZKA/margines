@@ -17,7 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getCachedLookup, lookupKey, saveLookup } from "@/db/lookups";
-import type { Dictionary } from "@/db/types";
+import type { Dictionary, WordSet } from "@/db/types";
 import { attachExampleIfEmpty, findWordByText } from "@/db/words";
 import { ApiClientError, fetchArticle, fetchDefinition, fetchEnrichment, fetchExamples } from "@/lib/api-client";
 import { LANGUAGES, type ForeignLanguageCode, type LanguageCode } from "@/lib/languages";
@@ -62,6 +62,8 @@ interface AddWordDialogProps {
   initialWord?: string;
   /** Sets the new word is automatically added to. */
   setIds?: string[];
+  /** Groups that can be selected while adding the word. */
+  sets?: WordSet[];
   onAdded?: () => void;
 }
 
@@ -71,6 +73,7 @@ export function AddWordDialog({
   dictionary,
   initialWord = "",
   setIds = [],
+  sets = [],
   onAdded,
 }: AddWordDialogProps) {
   const [phase, setPhase] = useState<"input" | "preview">("input");
@@ -133,7 +136,9 @@ export function AddWordDialog({
       setCurrentEnrichment(merged);
 
       const savedWordId = savedWordIdRef.current;
-      const firstExample = result.examples[0];
+      const firstExample = result.examples.find(
+        (example) => example.text.trim() && example.translation.trim(),
+      );
       if (savedWordId && firstExample) {
         await attachExampleIfEmpty(savedWordId, firstExample);
       }
@@ -520,6 +525,7 @@ export function AddWordDialog({
             dictionary={dictionary}
             enrichment={enrichment}
             setIds={setIds}
+            sets={sets}
             retrying={lookupMutation.isPending}
             examplesLoading={examplesLoading}
             onRetry={() => {
@@ -535,10 +541,30 @@ export function AddWordDialog({
             onChangeInputLanguage={() => setDirectionDialogOpen(true)}
             onSaved={(savedWord) => {
               savedWordIdRef.current = savedWord.id;
-              const firstExample = enrichmentRef.current?.examples[0];
+              const firstExample = enrichmentRef.current?.examples.find(
+                (example) => example.text.trim() && example.translation.trim(),
+              );
+
               if (firstExample && !savedWord.exampleSentence) {
                 void attachExampleIfEmpty(savedWord.id, firstExample);
+              } else if (
+                !savedWord.exampleSentence &&
+                sourceLanguage &&
+                !examplesLoading
+              ) {
+                // The word was saved without waiting for a sentence. Keep
+                // looking in the background and attach the first translated
+                // result when it arrives.
+                const current = enrichmentRef.current;
+                const text = current?.baseWord ?? current?.word ?? savedWord.originalWord;
+                const key = lookupKey(
+                  inputLanguage,
+                  inputLanguage === "pl" ? sourceLanguage : "pl",
+                  normalizeWord(text),
+                );
+                void loadExamples(text, key);
               }
+
               onAdded?.();
             }}
           />

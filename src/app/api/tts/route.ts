@@ -49,13 +49,53 @@ export async function GET(request: Request) {
       );
     }
 
-    const audio = await response.arrayBuffer();
+    const audio = new Uint8Array(await response.arrayBuffer());
+    const commonHeaders = {
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "private, max-age=604800",
+      // Mobile Safari probes media with byte ranges. Supporting them avoids
+      // some phones refusing to start playback of the proxied file.
+      "Accept-Ranges": "bytes",
+    };
+
+    const range = request.headers.get("range");
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (match) {
+        const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+        const requestedEnd = match[2]
+          ? Number.parseInt(match[2], 10)
+          : audio.length - 1;
+
+        if (Number.isFinite(start) && start < audio.length) {
+          const end = Math.min(requestedEnd, audio.length - 1);
+          if (end >= start) {
+            const chunk = audio.subarray(start, end + 1);
+            return new NextResponse(chunk, {
+              status: 206,
+              headers: {
+                ...commonHeaders,
+                "Content-Length": String(chunk.byteLength),
+                "Content-Range": `bytes ${start}-${end}/${audio.length}`,
+              },
+            });
+          }
+        }
+
+        return new NextResponse(null, {
+          status: 416,
+          headers: {
+            ...commonHeaders,
+            "Content-Range": `bytes */${audio.length}`,
+          },
+        });
+      }
+    }
 
     return new NextResponse(audio, {
       headers: {
-        "Content-Type": "audio/mpeg",
+        ...commonHeaders,
         "Content-Length": String(audio.byteLength),
-        "Cache-Control": "private, max-age=604800",
       },
     });
   } catch {
