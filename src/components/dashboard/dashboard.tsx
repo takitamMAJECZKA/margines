@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Clock3,
+  FileUp,
   FolderOpen,
   ListPlus,
   MoreHorizontal,
@@ -54,6 +55,7 @@ import { DeleteWordDialog } from "./delete-word-dialog";
 import { DictionaryOnboarding } from "./dictionary-onboarding";
 import { DictionaryTabs } from "./dictionary-tabs";
 import { EditWordDialog } from "./edit-word-dialog";
+import { ImportWordsDialog } from "./import-words-dialog";
 import {
   EmptyDictionary,
   EmptySet,
@@ -128,6 +130,7 @@ export function Dashboard() {
   }
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteDictionaryOpen, setDeleteDictionaryOpen] = useState(false);
   const [addWordRequest, setAddWordRequest] = useState<{ initialWord: string } | null>(
@@ -452,6 +455,10 @@ export function Dashboard() {
                       <FolderOpen />
                       Nowy zestaw
                     </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+                      <FileUp />
+                      Importuj słowa
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
@@ -607,6 +614,16 @@ export function Dashboard() {
               assignedWordIds={assigningSetWordIds}
             />
           ) : null}
+          {importOpen && (
+            <ImportWordsDialog
+              key={selected.id}
+              dictionary={selected}
+              sets={sets}
+              words={allWords}
+              onClose={() => setImportOpen(false)}
+              onImported={() => updateSearch("")}
+            />
+          )}
           <RenameDictionaryDialog
             key={`rename-${selected.id}-${renameOpen ? "open" : "closed"}`}
             open={renameOpen}
