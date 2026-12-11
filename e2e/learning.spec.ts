@@ -51,6 +51,11 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
   await page.getByRole("link", { name: "Ustawienia" }).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Pobierz kopię" }).click();
+  const phrase = "test konik łódź cztery doliny";
+  await page.getByLabel("Fraza szyfrująca").fill(phrase);
+  await page.getByLabel("Powtórz frazę").fill(phrase);
+  await page.getByRole("button", { name: "Zaszyfruj i pobierz" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   const file = await (await downloaded).path();
   const fresh = await browser.newContext({ viewport: { width: 360, height: 800 } });
   try {
@@ -70,9 +75,17 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
       buffer: Buffer.from("{"),
     });
     await expect(restored.getByText(/Nie można odczytać/)).toBeVisible();
+    const decrypt = async (value: string) => {
+      await restored.getByLabel("Fraza szyfrująca").fill(value);
+      await restored.getByRole("button", { name: "Odszyfruj" }).click();
+    };
     await input.setInputFiles(file);
+    await decrypt("To jest inna błędna fraza");
+    await expect(restored.getByText(/Błędna fraza/)).toBeVisible();
+    await decrypt(phrase);
     await restored.getByRole("button", { name: "Anuluj" }).click();
     await input.setInputFiles(file);
+    await decrypt(phrase);
     await restored.getByRole("button", { name: "Zastąp dane" }).click();
     await expect(restored.getByText(/Przywrócono 1 słowo/)).toBeVisible();
     await restored.goto("/stats");

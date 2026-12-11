@@ -8,7 +8,7 @@
  * - Hashed Next.js assets are cached forever, runtime responses briefly.
  */
 
-const VERSION = "margines-v4";
+const VERSION = "margines-v5";
 const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
@@ -130,7 +130,12 @@ async function handleNavigation(request) {
 
 /** Cache-first for hashed build output and icons. */
 async function handleStatic(request) {
-  const cached = await caches.match(request);
+  // Turbopack passes bootstrap data to the hashed worker file in the URL.
+  const worker = new URL(request.url).pathname.startsWith("/_next/static/chunks/turbopack-worker-");
+  const cached = await caches.match(request, { ignoreSearch: worker });
+  // Returning the precache Response directly replaces Worker.location with
+  // its queryless URL. A synthetic response keeps the original worker URL.
+  if (cached && worker) return new Response(cached.body, { headers: cached.headers });
   if (cached) return cached;
 
   const response = await fetch(request);

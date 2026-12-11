@@ -37,6 +37,10 @@ yarn-error.log*
 .env*
 !.env.example
 
+# Supabase CLI
+/supabase/.temp/
+/supabase/.branches/
+
 # vercel
 .vercel
 
