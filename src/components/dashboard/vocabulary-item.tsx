@@ -192,6 +192,14 @@ export function VocabularyItem({
                   {word.exampleTranslation}
                 </p>
               ) : null}
+              {word.exampleSource === "Tatoeba" && /^https:\/\/tatoeba\.org\//.test(word.exampleSourceUrl) ? (
+                <a href={word.exampleSourceUrl} target="_blank" rel="noopener noreferrer"
+                  className="mt-1 inline-block break-words text-[11px] text-muted-foreground underline underline-offset-2">
+                  Tatoeba{word.exampleAttribution && ` · ${word.exampleAttribution}`}
+                </a>
+              ) : word.exampleType === "ai" ? (
+                <p className="mt-1 text-[11px] text-muted-foreground">Przykład AI</p>
+              ) : null}
             </blockquote>
           ) : null}
 

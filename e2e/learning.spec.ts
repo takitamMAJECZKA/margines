@@ -1,12 +1,23 @@
 import { test, expect } from "@playwright/test";
 
-test("save, review, undo, download and restore offline in a fresh browser", async ({ page, browser }) => {
+test("save, review, undo, download and restore offline in a fresh browser", async ({
+  page,
+  browser,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/api/**", (route) => route.fulfill({
-    json: { word: "dog", translation: { text: "pies", provider: "deepl", error: null },
-      examples: [], examplesError: null, fetchedAt: 123, aiAvailable: false },
-  }));
+  await page.route("**/api/**", (route) =>
+    route.fulfill({
+      json: {
+        word: "dog",
+        translation: { text: "pies", provider: "deepl", error: null },
+        examples: [],
+        examplesError: null,
+        fetchedAt: 123,
+        aiAvailable: false,
+      },
+    }),
+  );
   await page.goto("/");
   await page.getByRole("button", { name: /Angielski/ }).click();
   await page.getByRole("button", { name: "Utwórz słownik", exact: true }).click();
@@ -47,11 +58,17 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
     restored.on("pageerror", (error) => errors.push(error.message));
     await restored.goto("/");
     await restored.getByRole("link", { name: /Mam kopię/ }).click();
-    await restored.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await restored.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
     await fresh.setOffline(true);
     await restored.reload();
     const input = restored.locator('input[type="file"]');
-    await input.setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{") });
+    await input.setInputFiles({
+      name: "broken.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{"),
+    });
     await expect(restored.getByText(/Nie można odczytać/)).toBeVisible();
     await input.setInputFiles(file);
     await restored.getByRole("button", { name: "Anuluj" }).click();
@@ -85,7 +102,9 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
     await restored.getByLabel(/Odpowiedź po/).fill("dog");
     await restored.getByRole("button", { name: "Sprawdź" }).click();
     await expect(restored.getByText("Dobrze!")).toBeVisible();
-    expect(await restored.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    expect(
+      await restored.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    ).toBeTruthy();
     expect(errors).toEqual([]);
   } finally {
     await fresh.close();

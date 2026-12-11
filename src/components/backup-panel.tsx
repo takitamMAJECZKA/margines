@@ -8,14 +8,28 @@ import { toast } from "sonner";
 
 import { db } from "@/db";
 import {
-  BackupError, backupBlob, makeBackup, readBackup, restoreBackup, type Backup,
+  BackupError,
+  backupBlob,
+  makeBackup,
+  readBackup,
+  restoreBackup,
+  type Backup,
 } from "@/db/backup";
-import { persistSelectedDictionaryId, readSelectedDictionaryId } from "@/hooks/use-dictionary-selection";
+import {
+  persistSelectedDictionaryId,
+  readSelectedDictionaryId,
+} from "@/hooks/use-dictionary-selection";
 import { readUserPreferences, replaceUserPreferences } from "@/lib/user-preferences";
 import { wordCountLabel } from "@/lib/utils";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
@@ -59,7 +73,9 @@ export function BackupPanel() {
     void perform(async () => {
       const restored = await restoreBackup(backup);
       replaceUserPreferences(restored.preferences);
-      persistSelectedDictionaryId(restored.selectedDictionaryId ?? restored.dictionaries[0].id);
+      persistSelectedDictionaryId(
+        restored.selectedDictionaryId ?? restored.dictionaries[0].id,
+      );
       setTheme(restored.preferences.theme);
       setBackup(null);
       toast.success(`Przywrócono ${wordCountLabel(restored.words.length)} i postęp nauki.`);
@@ -67,57 +83,111 @@ export function BackupPanel() {
   }
 
   return (
-    <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5" aria-labelledby="backup-heading">
-      <h2 className="font-display text-lg font-medium" id="backup-heading">Kopia zapasowa</h2>
+    <section
+      className="rounded-2xl border bg-card p-4 shadow-card sm:p-5"
+      aria-labelledby="backup-heading"
+    >
+      <h2 className="font-display text-lg font-medium" id="backup-heading">
+        Kopia zapasowa
+      </h2>
       <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-        Słowniki, zestawy, historia nauki i ustawienia są na tym urządzeniu.
-        Pobierz kopię przed zmianą telefonu lub wyczyszczeniem przeglądarki.
+        Słowniki, zestawy, historia nauki i ustawienia są na tym urządzeniu. Pobierz kopię
+        przed zmianą telefonu lub wyczyszczeniem przeglądarki.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button type="button" disabled={busy} onClick={download}><Download /> Pobierz kopię</Button>
-        <Button type="button" disabled={busy} variant="outline" onClick={() => fileInput.current?.click()}>
+        <Button type="button" disabled={busy} onClick={download}>
+          <Download /> Pobierz kopię
+        </Button>
+        <Button
+          type="button"
+          disabled={busy}
+          variant="outline"
+          onClick={() => fileInput.current?.click()}
+        >
           <Upload /> Przywróć z pliku
         </Button>
-        <input ref={fileInput} hidden aria-label="Plik kopii" type="file" accept=".json,application/json"
+        <input
+          ref={fileInput}
+          hidden
+          aria-label="Plik kopii"
+          type="file"
+          accept=".json,application/json"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file) void perform(async () => setBackup(await readBackup(file)), "Nie udało się odczytać pliku.");
+            if (file)
+              void perform(
+                async () => setBackup(await readBackup(file)),
+                "Nie udało się odczytać pliku.",
+              );
           }}
         />
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
         Plik JSON do 32 MB. Kopia nie jest szyfrowana. Przechowuj ją w bezpiecznym miejscu.
       </p>
-      {error && !backup && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-      <AlertDialog open={!!backup} onOpenChange={(open) => {
-        if (!open && !busy) {
-          setBackup(null);
-          setError("");
-        }
-      }}>
+      {error && !backup && (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <AlertDialog
+        open={!!backup}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            setBackup(null);
+            setError("");
+          }
+        }}
+      >
         {backup && (
           <AlertDialogContent className="max-h-[94dvh] overflow-y-auto">
             <AlertDialogHeader>
               <FileCheck2 className="mb-1 size-6 text-primary" aria-hidden="true" />
               <AlertDialogTitle>Przywrócić kopię?</AlertDialogTitle>
               <AlertDialogDescription>
-                Zapisano {new Date(backup.exportedAt).toLocaleString("pl-PL", { dateStyle: "long", timeStyle: "short" })}.
+                Zapisano{" "}
+                {new Date(backup.exportedAt).toLocaleString("pl-PL", {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                })}
+                .
               </AlertDialogDescription>
             </AlertDialogHeader>
             <div className="rounded-xl border bg-card p-4 text-sm">
-              <p className="break-words font-medium">{backup.dictionaries.map((item) => item.name).join(" · ")}</p>
-              <p className="mt-2 text-muted-foreground">{wordCountLabel(backup.words.length)} · zestawy {backup.sets.length} · odpowiedzi {backup.reviews.length}</p>
+              <p className="break-words font-medium">
+                {backup.dictionaries.map((item) => item.name).join(" · ")}
+              </p>
+              <p className="mt-2 text-muted-foreground">
+                {wordCountLabel(backup.words.length)} · zestawy {backup.sets.length} ·
+                odpowiedzi {backup.reviews.length}
+              </p>
             </div>
             <p className="text-sm leading-relaxed">
-              <strong>Ta operacja zastąpi wszystkie obecne słowniki{count != null ? ` (${wordCountLabel(count)})` : ""}, zestawy, historię i ustawienia.</strong>{" "}
+              <strong>
+                Ta operacja zastąpi wszystkie obecne słowniki
+                {count != null ? ` (${wordCountLabel(count)})` : ""}, zestawy, historię i
+                ustawienia.
+              </strong>{" "}
               Nie można jej cofnąć. Zamknij pozostałe karty Marginesu i zachowaj własną kopię.
             </p>
-            <Button type="button" variant="outline" disabled={busy} onClick={download}><Download /> Pobierz obecne dane</Button>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <Button type="button" variant="outline" disabled={busy} onClick={download}>
+              <Download /> Pobierz obecne dane
+            </Button>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={busy}>Anuluj</AlertDialogCancel>
-              <AlertDialogAction disabled={busy} onClick={(event) => { event.preventDefault(); restore(); }}>
+              <AlertDialogAction
+                disabled={busy}
+                onClick={(event) => {
+                  event.preventDefault();
+                  restore();
+                }}
+              >
                 {busy ? "Proszę czekać…" : "Zastąp dane"}
               </AlertDialogAction>
             </AlertDialogFooter>

@@ -1,391 +1,155 @@
 # Margines
 
-Osobisty, dwujęzyczny słownik do nauki słówek z książek. Aplikacja w stylu
-PWA: działa w przeglądarce, instaluje się na iPhone'ie i przechowuje cały
-słownik lokalnie na urządzeniu.
+Osobisty słownik dla osób, które uczą się języków podczas czytania. Zapisz
+słowo razem z fragmentem książki, wróć do niego na fiszce albo sprawdź, czy
+potrafisz zapisać je ze słuchu. Interfejs jest po polsku.
 
-- **Języki:** hiszpański → polski, angielski → polski oraz ręczne słowniki
-  ojczyste (polski).
-- **Automatyzacja:** tłumaczenie DeepL lub LibreTranslate oraz przykładowe
-  zdanie do podglądu.
-- **Nauka:** fiszki z całego słownika lub wybranego zestawu, powtarzanie
-  pominiętych słów, podsumowanie sesji.
-- **Offline:** zapisane słówka i interfejs działają bez internetu.
+**Dane są lokalne.** Każda przeglądarka, domena i profil mają osobną bazę.
+Przed zmianą telefonu lub wyczyszczeniem danych witryny wybierz
+**Ustawienia → Kopia zapasowa → Pobierz kopię**.
 
----
+## Pierwsze kroki
 
-## Funkcje
+1. Wybierz słowniki na ekranie startowym. Dostępne są angielski, francuski,
+   hiszpański i niemiecki z polskim tłumaczeniem oraz polski z definicjami
+   z Wikisłownika. Możesz mieć po jednym słowniku dla każdego języka.
+2. Wybierz **Dodaj słowo**. W słowniku obcojęzycznym możesz zacząć również
+   od polskiego znaczenia, jeśli działa automatyczne tłumaczenie. Ustawienia
+   pozwalają zmienić domyślny język wpisywania.
+3. Sprawdź propozycję i popraw znaczenie. Gdy nie masz połączenia lub klucza
+   dostawcy, zacznij od słowa w języku słownika i wpisz tłumaczenie ręcznie.
+   Propozycja przykładu może pojawić się już po zapisie.
+4. Wybierz **Dodaj fragment książki**, żeby zapisać tytuł, stronę lub rozdział,
+   cytat i znaczenie w tym miejscu. Kolejny fragment dla tego samego słowa
+   dodasz w edycji. Tylko tytuł jest wymagany.
+5. Na liście **Moje lektury** wybierz tytuł do wyszukania albo **Ćwicz**.
+   W tej sesji każde słowo ma jedną kartę. Jeśli w jednej książce jest kilka
+   fragmentów dla tego słowa, karta korzysta z pierwszego. Pozostałe nadal
+   znajdziesz w słowniku.
 
-### Słowniki
+Wyszukiwanie obejmuje słowa, znaczenia, przykłady i fragmenty lektur. Własne
+zestawy działają niezależnie od książek. Usunięcie zestawu zachowuje słowa.
+Przesunięcie w prawo otwiera edycję, a w lewo usuwa słowo. **Cofnij**
+przywraca też przypisania i historię odpowiedzi.
 
-- Dwa słowniki startowe: **Hiszpański** i **Angielski** (→ polski).
-- Tworzenie własnych słowników: hiszpański, angielski lub polski ojczysty.
-- Zmiana nazwy, koloru przy tworzeniu, usuwanie z potwierdzeniem.
-- Poziome zakładki słowników, wybór zapamiętywany w `localStorage`.
-- Słownik ojczysty nie wysyła zapytań do API — wszystko dodajesz ręcznie.
+## Nauka
 
-### Zestawy słów
+Wybierz cały słownik, 30 ostatnich słów, własny zestaw, trudne słowa albo lekturę.
 
-- Kafelki zestawów na stronie głównej, obok wirtualnego zestawu **Wszystkie**.
-- Tworzenie, zmiana nazwy i usuwanie zestawów w obrębie słownika.
-- Nazwa „Wszystkie” jest zarezerwowana, a nazwy zestawów są unikalne w słowniku.
-- Wejście w kafelek pokazuje tylko słowa z danego zestawu, w tym samym układzie
-  co cała lista.
-- Nowe słowo dodane w widoku zestawu trafia do niego automatycznie.
-- Istniejące słowa przypisujesz do zestawów w oknie edycji słowa.
-- Usunięcie zestawu usuwa tylko pogrupowanie — słowa zostają w słowniku.
+| Tryb | Jak działa |
+| --- | --- |
+| Codzienna powtórka | Każda dostępna karta pojawia się raz. Odpowiedź zmienia liczbę gwiazdek i termin. |
+| Fiszki | Odsłoń odpowiedź lub przesuń kartę. „Nie znam” przesuwa ją na koniec kolejki. |
+| Pisanie z pamięci | Wpisz słowo na podstawie znaczenia. Po sesji możesz powtórzyć same błędy. |
+| Dyktando ze słuchu | Odsłuchaj słowo i wpisz je. W razie potrzeby odsłoń znaczenie. |
+| ABCD | Uzupełnij lukę w zdaniu. Potrzebujesz rozpoznanego słowa w przykładzie i czterech różnych słów w słowniku. |
 
-### Dodawanie słów
+Pisanie i dyktando są w menu **Fiszki i pisanie → Sposób nauki**.
+Wielkość liter nie wpływa na ocenę. Rodzajniki i znaki diakrytyczne mają
+znaczenie. Dyktando wymaga obsługi syntezy mowy przez przeglądarkę.
 
-- Wyszukiwanie po wpisaniu słowa: tłumaczenie + przykładowe zdanie.
-- Gdy szukanie nie daje wyników, „Dodaj słowo” otwiera formularz z wpisaną
-  frazą z wyszukiwania.
-- Wykrywanie duplikatów w obrębie słownika (bez rozróżniania wielkości liter).
-- Podgląd przed zapisem: można poprawić tłumaczenie i wybrać przykładowe
-  zdanie albo zapisać słowo bez przykładu. Treść zdania jest tylko do odczytu.
-- Przykłady są wyświetlane bez informacji o dostawcy źródła.
-- Jeśli tłumaczenie się nie powiedzie, podgląd pyta, czy anulować dodawanie
-  słowa, czy wpisać tłumaczenie ręcznie.
-- Ponawianie wyszukiwania bez wychodzenia z podglądu.
-- Cache wyników wyszukiwania w IndexedDB (24 h) i cache serwerowy.
+Nowe słowa są dostępne od razu. Po odpowiedzi w codziennej powtórce wynik
+rośnie lub maleje o jedną gwiazdkę w zakresie 0–5. Terminy po odpowiedzi to
+kolejno 10 minut, 3 godziny, 24 godziny, 3 dni, 7 dni i 20 dni. Samo
+otwarcie karty oraz pozostałe tryby nie przesuwają terminów.
+**Cofnij ostatnią fiszkę** przywraca również poprzedni wynik i termin.
 
-### Lista słów
+Na klawiaturze użyj spacji lub Enter, aby odsłonić fiszkę, 1 lub 2 do oceny
+i Ctrl+Z lub Cmd+Z do cofnięcia. W ABCD działają klawisze 1–4 oraz A–D.
 
-- Przesunięcie w lewo usuwa słowo i pokazuje toast z akcją „Cofnij”, która
-  przywraca słowo wraz z przypisaniem do zestawów.
-- Przesunięcie w prawo otwiera edycję słowa.
-- Przyciski edycji i usuwania pozostają widoczne, więc gesty nie są jedynym
-  sposobem na wykonanie tych akcji.
+## Statystyki
 
-### Nauka
+Ikona wykresu w nagłówku otwiera `/stats`. Możesz wybrać jeden słownik lub
+wszystkie oraz zakres 7 albo 30 dni.
 
-- Sesja fiszek z wybranego słownika albo zestawu, losowa kolejność.
-- Wybór zakresu nauki: „Wszystkie słowa”, automatyczna grupa „30 ostatnio
-  dodanych” albo konkretny zestaw. Link z kafelka zestawu otwiera naukę od razu
-  w tym zakresie (`/study?set=…`).
-- Trzy wejścia do nauki na każdym słowniku i zestawie: powtórka wszystkiego,
-  codzienna powtórka (`mode=daily`) oraz quiz ABCD (`mode=quiz`).
-- Przykładowe zdania (Tatoeba/AI) są domyślnie widoczne w obu trybach fiszek;
-  można je ukryć przełącznikiem w nauce lub w ustawieniach.
-- Przód karty: polskie tłumaczenie; po odsłonięciu: słowo w języku źródłowym
-  i przykład.
-- „Znam” zdejmuje kartę z kolejki, „Nie znam” przenosi ją na koniec.
-- Gesty na telefonie i myszce: przesunięcie w lewo = „Nie znam”,
-  w prawo = „Znam” — działa też bez odwracania karty. Przyciski i skróty
-  klawiszowe nadal działają.
-- Sesja kończy się, gdy wszystkie karty zostaną oznaczone jako znane.
-- Postęp, licznik pozostałych kart, podsumowanie: liczba słów, odpowiedzi,
-  skuteczność za pierwszym razem oraz lista słów wymagających powtórki.
-- Ponowne uruchomienie sesji i zmiana zakresu nauki.
-- Skróty klawiszowe na desktopie: `Spacja`/`Enter` odsłania, `1` = nie znam,
-  `2` = znam.
-- Tryb ABCD: zdanie z Tatoeba z luką i cztery odpowiedzi (A–D; skróty `1`–`4`).
-  Quiz nie zmienia gwiazdek znajomości słowa.
-- Lekkie metadane powtórek (`reviewCount`, `lastReviewedAt`,
-  `lastReviewKnown`) przygotowują grunt pod przyszły SRS.
+- Każda zapisana odpowiedź liczy się osobno. Skuteczność to udział poprawnych
+  odpowiedzi. Tabela **Dzień po dniu** podaje wartości z wykresu.
+- Seria obejmuje kolejne dni nauki w lokalnej strefie czasowej, również gdy
+  ostatnia sesja była wczoraj. Seria i bieżące oceny nie zależą od zakresu wykresu.
+- **Trudne słowa** obejmują ostatnią błędną odpowiedź lub przynajmniej dwa
+  błędy w pięciu ostatnich odpowiedziach na dane słowo.
+- Po aktualizacji stare oceny i liczniki zostają. Wykres odpowiedzi zaczyna
+  się od pierwszego wpisu w nowej historii. Usunięcie słowa usuwa jego historię.
 
-### Interfejs i dostępność
+## Kopia i odtwarzanie
 
-- Mobile-first, ciepła „papierowa” paleta z leśną zielenią.
-- Tryb jasny, ciemny i systemowy (`next-themes`).
-- Duże cele dotykowe, widoczne stany fokusu, semantyczne nagłówki, opisy
-  `aria-*`, komunikaty błędów przez `role="alert"`.
-- Delikatne animacje wejścia kart i przejść.
-- Bezpieczne marginesy iPhone'a (`env(safe-area-inset-*)`).
-- Polska lokalizacja całego interfejsu, w tym liczba mnoga („1 słowo”,
-  „2 słowa”, „5 słów”).
+W **Ustawieniach** pobierz plik JSON i zachowaj go w prywatnym miejscu.
+Plik jest **niezaszyfrowany** i może zawierać własne cytaty. Zawiera słowniki,
+słowa, zestawy, powiązania, fragmenty, historię nauki, wybrany słownik i
+preferencje. Pomija pamięć podręczną wyszukiwań i dane dostępowe.
 
-### PWA i offline
+Na drugim urządzeniu wybierz **Mam kopię zapasową** na ekranie startowym
+lub **Przywróć z pliku** w ustawieniach. Zamknij pozostałe karty Marginesu,
+sprawdź podsumowanie i w razie potrzeby pobierz obecne dane.
+**Zastąp dane** zastępuje całą lokalną kolekcję. Nie ma scalania.
+Import obsługuje format `margines` w wersji 1 i pliki do 32 MB.
+Walidacja oraz odtwarzanie działają bez wysyłania pliku na serwer.
 
-- Manifest (`/manifest.webmanifest`): `standalone`, kolory motywu, ikony
-  192/512, ikona maskable, skrót do nauki.
-- Service worker (`public/sw.js`) cache'uje powłokę aplikacji, strony
-  `/`, `/study`, `/offline`, ikony i hashowane pliki `/_next/static`.
-- Nawigacja: network-first z fallbackiem do cache i strony offline.
-- Statyczne assety: cache-first. Pozostałe zapytania same-origin:
-  stale-while-revalidate z ograniczeniem rozmiaru cache.
-- **`/api/*` i zapytania cross-origin nie są cache'owane** — tłumaczenia
-  i przykłady wymagają internetu i nie mogą być serwowane jako nieaktualne.
-- Service worker rejestruje się wyłącznie w buildzie produkcyjnym.
-- `postbuild` generuje `public/sw-manifest.json` z listą plików `.next/static`.
+## Uruchomienie lokalne
 
----
+Projekt korzysta z Next.js 16, React 19, TypeScript, Tailwind CSS 4,
+Dexie, TanStack Query i Zod. Do pracy i testów używamy Node.js 22 i npm.
 
-## Stos technologiczny
-
-| Warstwa        | Technologia                                              |
-| -------------- | -------------------------------------------------------- |
-| Framework      | Next.js 16.4.6 (App Router, Turbopack, Cache Components) |
-| Język          | TypeScript (strict)                                       |
-| UI             | React 19.3, Tailwind CSS 4.3, komponenty w stylu shadcn/ui |
-| Ikony          | Lucide React                                              |
-| Dane lokalne   | Dexie 4 + `dexie-react-hooks` (IndexedDB)                 |
-| Zapytania      | TanStack Query 5                                          |
-| Walidacja      | Zod 4                                                     |
-| Motywy         | `next-themes`                                             |
-| Powiadomienia  | Sonner                                                    |
-| PWA            | własny manifest + service worker                          |
-| Tłumaczenia    | DeepL API lub LibreTranslate (adaptery serwerowe)         |
-| Przykłady      | zewnętrzny korpus zdań (adapter serwerowy)                 |
-
----
-
-## Szybki start
-
-Wymagania: Node.js 20.9+ (zalecane 22 LTS) i npm.
-
-```bash
-npm install
-cp .env.example .env.local   # Windows PowerShell: Copy-Item .env.example .env.local
+```sh
+npm ci
 npm run dev
 ```
 
-Otwórz <http://localhost:3000>. Aplikacja działa od razu — klucze API są
-opcjonalne. Bez nich tłumaczenie automatyczne zwróci komunikat
-„nieskonfigurowane”, a tłumaczenie i przykłady można wpisać ręcznie.
-Przykładowe zdania nadal działają, bo ich źródło nie wymaga klucza.
+Otwórz [localhost na porcie 3000](http://localhost:3000). Aby włączyć opcjonalne
+usługi, skopiuj [.env.example](.env.example) do `.env.local`, uzupełnij
+wybrane zmienne i uruchom serwer ponownie. Nie zapisuj sekretów w repozytorium.
 
-### Produkcja
+| Zmienne serwera | Zastosowanie |
+| --- | --- |
+| `TRANSLATION_PROVIDER` | `auto` wybiera DeepL, następnie LibreTranslate. Inne wartości to `deepl`, `libretranslate` lub `none`. |
+| `DEEPL_AUTH_KEY`, `DEEPL_API_URL` | Klucz DeepL i opcjonalny adres bazowy. |
+| `LIBRETRANSLATE_URL`, `LIBRETRANSLATE_API_KEY` | Adres instancji i opcjonalny klucz. |
+| `GEMINI_API_KEY` | Włącza generowanie przykładów, kiedy brakuje użytecznego zdania z Tatoeba. |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_EMERGENCY_MODEL` | Kolejność modeli Google. |
+| `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` | Alternatywny dostawca zgodny z OpenAI, jeśli nie ustawiono klucza Google. |
 
-```bash
+Konta i synchronizacja Supabase są wyłączone. Pliki historycznej integracji
+pozostają w repozytorium. Samo ustawienie zmiennych Supabase nie włącza kont.
+
+## Prywatność i źródła
+
+Słownik i historia są w IndexedDB. Ustawienia i wybór słownika korzystają
+z localStorage. [Opis schematu i migracji](docs/database.md) zawiera szczegóły.
+
+Podczas wyszukiwania aplikacja przekazuje odpowiednie słowo do własnego API,
+a serwer może skorzystać z Wikisłownika, Tatoeba, tłumacza lub opcjonalnego
+dostawcy AI. Tłumacz może też otrzymać proponowane zdanie. Przykłady z
+[Tatoeba](https://tatoeba.org/) zachowują adres, autora i licencję, jeśli
+źródło je udostępnia. Przykłady AI są oznaczone. Wymowa korzysta z głosu
+urządzenia, a w razie potrzeby z usługi Google przez `/api/tts`, do której
+trafia czytany tekst. Przy publicznym wdrożeniu skonfiguruj kontrolę dostępu
+i limity u dostawcy hostingu, szczególnie gdy korzystasz z płatnych usług.
+
+## Instalacja i testy
+
+```sh
+npm run lint
+npm run typecheck
+npm test
 npm run build
 npm run start
 ```
 
-`npm run build` automatycznie uruchamia `postbuild`, który generuje
-`public/sw-manifest.json`. Serwer produkcyjny domyślnie nasłuchuje na porcie
-3000.
+Wersja produkcyjna generuje listę zasobów w `public/sw-manifest.json`.
+Do pierwszego otwarcia potrzebne jest połączenie z siecią i HTTPS lub
+localhost. Na iPhonie otwórz stronę w Safari i wybierz **Udostępnij →
+Dodaj do ekranu początkowego**. Po instalacji service workera można wracać
+do słownika, nauki, statystyk i ustawień offline. Nowe zapytania do usług
+zewnętrznych wymagają połączenia. W trybie deweloperskim service worker jest wyłączony.
 
-### Jakość kodu
+Testy przeglądarkowe uruchom po `npm run build`. Playwright sam uruchamia
+serwer testowy na porcie 3479.
 
-```bash
-npm run lint
-npm run typecheck
-npm run build
+```sh
+npx playwright install chromium
+npm run test:e2e
 ```
 
----
-
-## Konfiguracja środowiska
-
-Skopiuj `.env.example` do `.env.local`. Zmienne serwerowe nie mają prefiksu
-`NEXT_PUBLIC_`, więc klucze API nie trafiają do bundle'a klienta.
-
-### Supabase (wyłączone)
-
-Konta i synchronizacja z Supabase są tymczasowo wyłączone — aplikacja nie
-wymaga tych zmiennych i nie odczytuje ich przy starcie. Dane są przechowywane
-lokalnie w przeglądarce (IndexedDB). Poniższe nazwy pozostają zarezerwowane na
-potrzeby przyszłego przywrócenia kont:
-
-| Zmienna                    | Opis                                                       |
-| -------------------------- | ---------------------------------------------------------- |
-| `SUPABASE_URL`             | Adres projektu Supabase                                    |
-| `SUPABASE_PUBLISHABLE_KEY` | Klucz publishable/anon — publiczny, chroniony przez RLS    |
-
-Nigdy nie umieszczaj w aplikacji klucza `service_role` — on nie może trafić do
-przeglądarki.
-
-### Tłumaczenie
-
-| Zmienna                | Opis                                                                 |
-| ---------------------- | -------------------------------------------------------------------- |
-| `TRANSLATION_PROVIDER` | `auto` (domyślnie), `deepl`, `libretranslate` lub `none`             |
-| `DEEPL_AUTH_KEY`       | Klucz DeepL; darmowy plan kończy się na `:fx`                        |
-| `DEEPL_API_URL`        | Opcjonalny własny endpoint DeepL (np. proxy)                         |
-| `LIBRETRANSLATE_URL`   | Bazowy URL instancji LibreTranslate, np. `https://libretranslate.com` |
-| `LIBRETRANSLATE_API_KEY` | Opcjonalny klucz LibreTranslate                                    |
-
-Tryb `auto`: jeśli ustawiono `DEEPL_AUTH_KEY`, używany jest DeepL; w
-przeciwnym razie LibreTranslate, jeśli ustawiono `LIBRETRANSLATE_URL`; inaczej
-tłumaczenie jest wyłączone. Wymuszenie dostawcy bez jego konfiguracji również
-kończy się czytelnym błędem `NOT_CONFIGURED` i możliwością ręcznego wpisania
-tłumaczenia.
-
-Adresy API są wywoływane wyłącznie z Route Handlerów:
-
-- `POST /api/enrich` — tłumaczenie (szybka odpowiedź, bez czekania na Tatoeba),
-- `POST /api/examples` — przykładowe zdania z Tatoeba (osobne, dłuższe okno czasu),
-- `POST /api/translate` — samo tłumaczenie,
-- `POST /api/ai-example` — opcjonalny przykład AI.
-
-Każdy endpoint ma walidację Zod, limit czasu i kontrolowane odpowiedzi błędów.
-Tłumaczenie wraca od razu, a przykłady są pobierane równolegle przez osobny
-endpoint, więc wolna odpowiedź Tatoeba nie blokuje podglądu ani zapisu słowa.
-Tłumaczenia i przykłady są cache'owane w pamięci procesu serwera (odpowiednio
-24 h i 6 h). Pomyślne odpowiedzi Tatoeba trzymane są 6 h, puste — tylko 2 min,
-a błędy nie są cache'owane wcale, żeby ponowna próba mogła od razu zadziałać.
-Cache lokalny przeglądarki (`lookups`) ma TTL 24 h i pomija wyniki bez
-przykładowych zdań.
-
-### Generator AI (niedostępny w interfejsie)
-
-Endpoint `/api/ai-example` oraz zmienne `AI_API_KEY`, `AI_BASE_URL` i
-`AI_MODEL` pozostają w projekcie, ale kreator słów ich nie używa. Przykładowe
-zdania można wyłącznie wybrać spośród pobranych propozycji.
-
----
-
-## Instalacja na iPhone
-
-PWA wymaga HTTPS (lub `localhost` na komputerze). Najprościej wdrożyć aplikację
-np. na Vercel i otworzyć adres na telefonie.
-
-1. Otwórz adres Marginesu w **Safari** na iPhone'ie. (Nie w Chrome — w iOS
-   instalacja PWA odbywa się przez Safari.)
-2. Dotknij przycisku **Udostępnij** (kwadrat ze strzałką).
-3. Wybierz **Dodaj do ekranu początkowego**.
-4. Potwierdź nazwę **Margines** i dotknij **Dodaj**.
-5. Uruchom aplikację z ikony na ekranie początkowym. Pierwsze otwarcie wymaga
-   internetu, aby zapisać powłokę i pobrać assety.
-6. Od tego momentu słownik, fiszki i zapisane dane działają offline.
-
-W aplikacji, na dole słownika, znajduje się skrót **„Jak zainstalować na
-iPhone?”** z tą instrukcją (widoczny tylko na urządzeniach iOS poza trybem
-standalone).
-
-Uwagi:
-
-- Instalacja i pierwsze uruchomienie wymagają połączenia z internetem.
-- Tłumaczenia i przykładowe zdania wymagają internetu również po instalacji.
-- Dane są przypisane do originu i urządzenia. Wyczyszczenie danych Safari lub
-  usunięcie aplikacji usuwa słownik.
-- Aktualizacje PWA trafiają do urządzenia przy kolejnym otwarciu z siecią;
-  service worker odświeża cache i przełącza nową wersję.
-
----
-
-## Architektura
-
-```text
-src/
-  app/
-    page.tsx                 dashboard
-    study/page.tsx           ekran nauki
-    offline/page.tsx         fallback offline
-    manifest.ts              manifest PWA
-    api/
-      enrich/route.ts        samo tłumaczenie (szybki podgląd)
-      examples/route.ts      przykładowe zdania z Tatoeba
-      translate/route.ts     samo tłumaczenie
-      ai-example/route.ts    opcjonalny przykład AI
-  components/
-    dashboard/               zakładki, zestawy, dodawanie, podgląd, edycja, usuwanie
-    study/                   reducer sesji i ekran fiszek
-    ui/                      prymitywy w stylu shadcn/ui
-  db/
-    index.ts                 Dexie, schemat v1–v3, migracja
-    types.ts                 typy rekordów
-    seed.ts                  słowniki domyślne
-    dictionaries.ts          CRUD słowników
-    words.ts                 CRUD słów, duplikaty, powtórki
-    sets.ts                  zestawy i przypisania słów
-    lookups.ts               lokalny cache wyszukiwań
-  hooks/                     gotowość bazy, wybór słownika, online, klient
-  lib/
-    translation/             adaptery DeepL i LibreTranslate
-    tatoeba/client.ts        wyszukiwanie i ranking przykładów
-    ai/example.ts            opcjonalny generator AI
-    api-client.ts            fetch z limitem czasu i błędami
-    validation.ts            schematy Zod
-    languages.ts             języki, kolory, etykiety
-  types/api.ts               kontrakt API
-public/
-  sw.js                      service worker
-  icons/                     ikony PWA i Apple
-scripts/
-  generate-icons.mjs         generowanie ikon (sharp)
-  generate-sw-manifest.mjs   lista assetów do precache
-docs/database.md             schemat i migracje IndexedDB
-```
-
-### Przepływ dodawania słowa
-
-1. Użytkownik wpisuje słowo. Aplikacja sprawdza duplikat w IndexedDB.
-2. Jeśli słownik jest hiszpański/angielski, klient pyta `/api/enrich` o
-   tłumaczenie. Podgląd otwiera się od razu po jego otrzymaniu.
-3. Klient od razu po odebraniu tłumaczenia pyta `/api/examples`, nie czekając
-   z pokazaniem podglądu. Serwer uruchamia oba zapytania do Tatoeba (z polskim
-   tłumaczeniem i zapasowe) jednocześnie i stosuje wspólny deadline. Sekcja
-   przykładów pokazuje stan ładowania; można poczekać albo wybrać „Zapisz bez
-   przykładu”.
-4. Przykłady pojawiają się w podglądzie i pierwszy jest wybierany automatycznie;
-   nic nie jest zapisywane bez potwierdzenia.
-5. `createWord` waliduje dane, normalizuje słowo i zapisuje rekord w Dexie
-   (wraz z przypisaniem do zestawu, jeśli dodawanie rozpoczęto w jego widoku).
-6. Lista odświeża się reaktywnie przez `useLiveQuery`.
-
-Błędy tłumaczenia i przykładów są niezależne: brak tłumaczenia nie blokuje
-przykładów i odwrotnie. Aplikacja nigdy nie wymyśla tłumaczenia ani nie
-podstawia wygenerowanego zdania bez oznaczenia.
-
-### Trwałość danych
-
-- IndexedDB `margines` — słowniki, słowa, zestawy, przypisania do zestawów,
-  cache wyszukiwań, metadane.
-- `localStorage` — wybrany słownik i motyw.
-- Service worker — powłoka aplikacji i statyczne assety, nie dane API.
-
-Szczegóły schematu i migracji: [`docs/database.md`](docs/database.md).
-
----
-
-## Prywatność i bezpieczeństwo
-
-- Klucze API są używane tylko w Route Handlerach i nie są wysyłane do
-  przeglądarki.
-- Słownik nie opuszcza urządzenia. Do serwera trafia jedynie wpisywane słowo
-  (do tłumaczenia i przykładów).
-- Nagłówki bezpieczeństwa (`X-Content-Type-Options`, `X-Frame-Options`,
-  `Referrer-Policy`, `Permissions-Policy`) oraz `no-store` dla `sw.js` i
-  `sw-manifest.json` są ustawione w `next.config.ts`.
-- Aplikacja nie ma logowania. Jeśli wdrażasz ją publicznie, chroń instancję
-  (np. hasłem na poziomie platformy), aby nikt nie zużywał Twoich limitów API.
-- `robots` jest ustawione na `noindex, nofollow`.
-
----
-
-## Ograniczenia
-
-- **Dane są lokalne:** brak kont, synchronizacji i eksportu. Każde urządzenie i
-  każdy origin ma osobną bazę.
-- **Brak SRS:** powtórki są proste (znane/nieznane, powtarzanie w tej samej
-  sesji). Metadane powtórek są zapisywane, ale nie ma jeszcze algorytmu
-  interwałów.
-- **Tłumaczenia wymagają klucza:** bez DeepL/LibreTranslate trzeba wpisać
-  tłumaczenie ręcznie. Przykładowe zdania działają bez klucza, ale wymagają
-  internetu.
-- **Generator AI:** endpoint `/api/ai-example` pozostaje w projekcie, ale
-  interfejs dodawania słowa go nie udostępnia.
-- **Słowniki ojczyste:** obsługiwany jest tylko polski; brak automatycznego
-  tłumaczenia i przykładów.
-- **Jeden kierunek:** hiszpański/angielski → polski. Interfejs jest polski.
-- **PWA:** instalacja na iPhone'ie wymaga Safari i HTTPS. Offline obejmuje
-  zapisane dane i powłokę, nie nowe tłumaczenia.
-- **Brak testów E2E:** projekt ma lint, typecheck i build; nie ma jeszcze
-  automatycznych testów przeglądarkowych.
-- **Service worker tylko w produkcji:** w `npm run dev` celowo nie jest
-  rejestrowany, aby nie maskować hot reloadu.
-
----
-
-## Skrypty
-
-| Skrypt              | Działanie                                              |
-| ------------------- | ------------------------------------------------------ |
-| `npm run dev`       | serwer deweloperski                                    |
-| `npm run build`     | build produkcyjny + `postbuild` (manifest SW)          |
-| `npm run start`     | serwer produkcyjny                                     |
-| `npm run lint`      | ESLint dla całego projektu                             |
-| `npm run typecheck` | `tsc --noEmit`                                         |
-| `npm run icons`     | ponowne wygenerowanie ikon PWA/Apple                   |
-
----
-
-## Licencje danych
-
-- Przykładowe zdania pochodzą z korpusu Tatoeba (CC-BY 2.0 FR). Metadane autora
-  i licencji są zapisywane razem ze słowem, ale interfejs ich nie wyświetla.
-- Tłumaczenia DeepL/LibreTranslate są generowane przez zewnętrznych
-  dostawców.
-"# margines" 
+Możesz też ustawić `PLAYWRIGHT_CHANNEL=chrome`, aby użyć lokalnego Chrome.
+Testy korzystają z odizolowanych profili przeglądarki i przykładowych
+odpowiedzi usług zewnętrznych. Nie wymagają kluczy API.

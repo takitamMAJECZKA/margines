@@ -3,7 +3,15 @@ import { test } from "node:test";
 
 import { fixture } from "./fixtures";
 import { db } from "@/db";
-import { BackupError, backupBlob, makeBackup, MAX_BACKUP_SIZE, readBackup, restoreBackup, validateBackup } from "@/db/backup";
+import {
+  BackupError,
+  backupBlob,
+  makeBackup,
+  MAX_BACKUP_SIZE,
+  readBackup,
+  restoreBackup,
+  validateBackup,
+} from "@/db/backup";
 import { deleteDictionary } from "@/db/dictionaries";
 import { isOnboardingComplete } from "@/db/seed";
 import { recordReview, updateWord } from "@/db/words";
@@ -66,15 +74,24 @@ test("reject malformed, oversized, unsupported, duplicate and cross-dictionary b
     await assert.rejects(restoreBackup(data), BackupError);
     assert.deepEqual(await db.words.toArray(), backup.words);
   }
-  assert.equal(validateBackup({ ...backup, words: [{ ...backup.words[0], normalizedWord: "incorrect" }] }).words[0].normalizedWord, "dog");
+  assert.equal(
+    validateBackup({ ...backup, words: [{ ...backup.words[0], normalizedWord: "incorrect" }] })
+      .words[0].normalizedWord,
+    "dog",
+  );
 });
 
 test("a failure during replacement rolls back earlier clears and inserts", async () => {
   const backup = await setup();
-  const fail = () => { throw new Error("simulated write failure"); };
+  const fail = () => {
+    throw new Error("simulated write failure");
+  };
   db.reviews.hook("creating", fail);
   try {
-    await assert.rejects(restoreBackup({ ...backup, words: [{ ...backup.words[0], translation: "zmiana" }] }), /simulated/);
+    await assert.rejects(
+      restoreBackup({ ...backup, words: [{ ...backup.words[0], translation: "zmiana" }] }),
+      /simulated/,
+    );
   } finally {
     db.reviews.hook("creating").unsubscribe(fail);
   }

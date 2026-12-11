@@ -11,32 +11,60 @@ export const MAX_BACKUP_SIZE = 32 * 1024 * 1024;
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/);
 const time = z.int().min(0).max(8_640_000_000_000_000);
 const timestamps = { createdAt: time, updatedAt: time };
-const dictionary = z.strictObject({
-  ...dictionaryFormSchema.shape, id, ...timestamps, sortOrder: z.int().nonnegative().optional(),
-}).refine((item) => item.targetLanguage === "pl" && item.isNative === (item.sourceLanguage === "pl"));
+const dictionary = z
+  .strictObject({
+    ...dictionaryFormSchema.shape,
+    id,
+    ...timestamps,
+    sortOrder: z.int().nonnegative().optional(),
+  })
+  .refine(
+    (item) => item.targetLanguage === "pl" && item.isNative === (item.sourceLanguage === "pl"),
+  );
 const word = z.strictObject({
-  ...wordDraftSchema.shape, id, dictionaryId: id, ...timestamps,
+  ...wordDraftSchema.shape,
+  id,
+  dictionaryId: id,
+  ...timestamps,
   normalizedWord: z.string().max(512),
-  reviewCount: z.int().nonnegative(), knowledgeScore: z.int().min(0).max(5),
-  lastReviewId: id.optional(), lastReviewKnown: z.boolean().nullable(),
-  lastReviewedAt: time.nullable(), lastAppearedAt: time.nullable(),
+  reviewCount: z.int().nonnegative(),
+  knowledgeScore: z.int().min(0).max(5),
+  lastReviewId: id.optional(),
+  lastReviewKnown: z.boolean().nullable(),
+  lastReviewedAt: time.nullable(),
+  lastAppearedAt: time.nullable(),
   lastDailyReviewAt: time.nullable().optional(),
 });
 const set = z.strictObject({
-  ...setFormSchema.shape, id: id.refine((value) => ![RECENT_SET_ID, DIFFICULT_SET_ID].includes(value)),
-  dictionaryId: id, ...timestamps,
+  ...setFormSchema.shape,
+  id: id.refine((value) => ![RECENT_SET_ID, DIFFICULT_SET_ID].includes(value)),
+  dictionaryId: id,
+  ...timestamps,
 });
 const membership = z.strictObject({
-  id: z.string().max(193), wordId: id, setId: id, dictionaryId: id, createdAt: time,
+  id: z.string().max(193),
+  wordId: id,
+  setId: id,
+  dictionaryId: id,
+  createdAt: time,
 });
 const review = z.strictObject({
-  id, wordId: id, dictionaryId: id, reviewedAt: time, known: z.boolean(),
+  id,
+  wordId: id,
+  dictionaryId: id,
+  reviewedAt: time,
+  known: z.boolean(),
   mode: z.enum(["standard", "daily", "quiz", "writing", "listening"]),
 });
 const backupSchema = z.strictObject({
-  format: z.literal("margines"), version: z.literal(1), exportedAt: time,
-  dictionaries: z.array(dictionary).min(1), words: z.array(word), sets: z.array(set),
-  setWords: z.array(membership), reviews: z.array(review),
+  format: z.literal("margines"),
+  version: z.literal(1),
+  exportedAt: time,
+  dictionaries: z.array(dictionary).min(1),
+  words: z.array(word),
+  sets: z.array(set),
+  setWords: z.array(membership),
+  reviews: z.array(review),
   preferences: z.strictObject({
     theme: z.enum(["light", "dark", "system"]),
     defaultWordInputLanguage: z.enum(["polish", "dictionary"]),
@@ -50,7 +78,9 @@ export class BackupError extends Error {}
 
 function requireValid(value: unknown): asserts value {
   if (!value) {
-    throw new BackupError("Kopia zawiera duplikaty lub niespójne powiązania. Wybierz inny plik.");
+    throw new BackupError(
+      "Kopia zawiera duplikaty lub niespójne powiązania. Wybierz inny plik.",
+    );
   }
 }
 
@@ -75,16 +105,20 @@ export function validateBackup(input: unknown): Backup {
   const sets = indexById(data.sets);
   const reviews = indexById(data.reviews);
   indexById(data.setWords);
-  requireValid(data.selectedDictionaryId === null || dictionaries.has(data.selectedDictionaryId));
+  requireValid(
+    data.selectedDictionaryId === null || dictionaries.has(data.selectedDictionaryId),
+  );
   unique(data.dictionaries, (item) => normalizeWord(item.name));
   unique(data.dictionaries, (item) => item.sourceLanguage);
   unique(data.sets, (item) => `${item.dictionaryId}:${normalizeWord(item.name)}`);
   unique(data.words, (item) => `${item.dictionaryId}:${normalizeWord(item.originalWord)}`);
   for (const item of data.sets) requireValid(dictionaries.has(item.dictionaryId));
   for (const link of data.setWords) {
-    requireValid(link.id === `${link.setId}:${link.wordId}` &&
-      sets.get(link.setId)?.dictionaryId === link.dictionaryId &&
-      words.get(link.wordId)?.dictionaryId === link.dictionaryId);
+    requireValid(
+      link.id === `${link.setId}:${link.wordId}` &&
+        sets.get(link.setId)?.dictionaryId === link.dictionaryId &&
+        words.get(link.wordId)?.dictionaryId === link.dictionaryId,
+    );
   }
   const counts = new Map<string, number>();
   for (const event of data.reviews) {
@@ -98,27 +132,43 @@ export function validateBackup(input: unknown): Backup {
     requireValid(count <= item.reviewCount);
     if (item.lastReviewId || count) {
       const latest = reviews.get(item.lastReviewId ?? "");
-      requireValid(latest?.wordId === item.id && latest.reviewedAt === item.lastReviewedAt &&
-        latest.known === item.lastReviewKnown);
+      requireValid(
+        latest?.wordId === item.id &&
+          latest.reviewedAt === item.lastReviewedAt &&
+          latest.known === item.lastReviewKnown,
+      );
     }
   }
   return data;
 }
 
-export async function makeBackup(preferences: UserPreferences, selectedDictionaryId: string | null) {
-  const snapshot = await db.transaction("r", [db.dictionaries, db.words, db.sets, db.setWords, db.reviews],
+export async function makeBackup(
+  preferences: UserPreferences,
+  selectedDictionaryId: string | null,
+) {
+  const snapshot = await db.transaction(
+    "r",
+    [db.dictionaries, db.words, db.sets, db.setWords, db.reviews],
     async () => ({
       dictionaries: await db.dictionaries.toArray(),
       words: await db.words.toArray(),
       sets: await db.sets.toArray(),
       setWords: await db.setWords.toArray(),
       reviews: await db.reviews.toArray(),
-    }));
+    }),
+  );
   if (!snapshot.dictionaries.length) throw new BackupError("Brak słowników do zapisania.");
   return validateBackup({
-    format: "margines", version: 1, exportedAt: Date.now(), ...snapshot, preferences,
-    selectedDictionaryId: snapshot.dictionaries.some((item) => item.id === selectedDictionaryId)
-      ? selectedDictionaryId : null,
+    format: "margines",
+    version: 1,
+    exportedAt: Date.now(),
+    ...snapshot,
+    preferences,
+    selectedDictionaryId: snapshot.dictionaries.some(
+      (item) => item.id === selectedDictionaryId,
+    )
+      ? selectedDictionaryId
+      : null,
   });
 }
 
@@ -139,7 +189,9 @@ export async function readBackup(file: Blob) {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new BackupError("Nie można odczytać pliku JSON. Wybierz kopię zapisaną w Marginesie.");
+    throw new BackupError(
+      "Nie można odczytać pliku JSON. Wybierz kopię zapisaną w Marginesie.",
+    );
   }
   return validateBackup(data);
 }

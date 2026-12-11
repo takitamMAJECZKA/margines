@@ -35,10 +35,12 @@ export function difficultWords(words: Word[], reviews: Review[]): Word[] {
     if (answers.length > 5) answers.pop();
     recent.set(review.wordId, answers);
   }
-  return words.map((word) => ({
-    word,
-    misses: recent.get(word.id)?.filter((review) => !review.known).length ?? 0,
-  })).filter(({ word, misses }) => word.lastReviewKnown === false || misses >= 2)
+  return words
+    .map((word) => ({
+      word,
+      misses: recent.get(word.id)?.filter((review) => !review.known).length ?? 0,
+    }))
+    .filter(({ word, misses }) => word.lastReviewKnown === false || misses >= 2)
     .sort((a, b) => b.misses - a.misses)
     .map(({ word }) => word);
 }
@@ -79,8 +81,13 @@ export function learningStats(words: Word[], reviews: Review[], now: number, day
     }
   }
   return {
-    series, streak, attempts, correct, added, scores,
-    accuracy: attempts ? Math.round(correct * 100 / attempts) : null,
+    series,
+    streak,
+    attempts,
+    correct,
+    added,
+    scores,
+    accuracy: attempts ? Math.round((correct * 100) / attempts) : null,
     due: dailyReviewWords(words, now).length,
     next: nextReview(words, now),
   };
