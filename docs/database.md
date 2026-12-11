@@ -1,7 +1,8 @@
 # Baza lokalna Marginesu
 
 Każdy profil przeglądarki i adres witryny ma własną bazę IndexedDB
-`margines`. Schemat i migracje są w [src/db/index.ts](../src/db/index.ts),
+`margines` dla gościa. Odblokowane konto używa odrębnej bazy o nazwie
+`margines-account:<host>/<uuid>`. Schemat i migracje są w [src/db/index.ts](../src/db/index.ts),
 a typy rekordów w [src/db/types.ts](../src/db/types.ts).
 
 | Tabela | Zawartość i powiązania |
@@ -12,7 +13,7 @@ a typy rekordów w [src/db/types.ts](../src/db/types.ts).
 | `setWords` | Relacja wiele do wielu z kluczem `setId:wordId`. Słowo i zestaw muszą należeć do jednego słownika. |
 | `reviews` | Jedno zdarzenie na odpowiedź. Identyfikator, słowo, słownik, czas w ms, tryb i wynik. Indeksy po słowie, słowniku i czasie. |
 | `lookups` | Lokalna pamięć wyszukiwań ważna 24 godziny. |
-| `meta` | Stan pierwszego uruchomienia i pomocnicze znaczniki. |
+| `meta` | Stan pierwszego uruchomienia, pomocnicze znaczniki i zaszyfrowany punkt odniesienia synchronizacji konta. |
 
 Słowo ma najwyżej 50 fragmentów `passages`. Każdy zawiera tytuł, lokalizację,
 cytat i znaczenie w kontekście. Lista lektur powstaje z tytułów w bieżącym
@@ -51,14 +52,17 @@ pozostawia słowa. Usunięcie słownika obejmuje jego słowa, zestawy i histori�
 [backup.ts](../src/db/backup.ts) zapisuje wersjonowany dokument JSON
 z polami `format`, `version`, `exportedAt`, `dictionaries`, `words`, `sets`,
 `setWords`, `reviews`, `preferences` i `selectedDictionaryId`. Format pliku ma
-własną numerację. Eksport czyta tabele w jednej transakcji.
+własną numerację. Eksport czyta tabele w jednej transakcji. Przed pobraniem
+[encrypted-backup.ts](../src/db/encrypted-backup.ts) szyfruje dokument w formacie
+[opisanym w przewodniku](cloud.md). Odczyt starych plików JSON nadal działa.
 
 Przy imporcie najpierw sprawdzamy rozmiar, format, schemat, unikalność i
 powiązania między rekordami. Klucze wyszukiwania powstają ponownie z haseł.
 Po potwierdzeniu jedna transakcja zastępuje tabele IndexedDB, czyści cache
 i oznacza zakończenie pierwszego uruchomienia. Błąd zapisu wycofuje całą
 transakcję. Preferencje i wybór słownika są ustawiane w localStorage dopiero
-po powodzeniu operacji. Ta część zależy od dostępności localStorage.
+po powodzeniu operacji. Ta część zależy od dostępności localStorage. Przywracanie pliku zachowuje
+punkt odniesienia konta, aby kolejna synchronizacja mogła wykryć konflikt.
 
 Przed zmianą schematu dodaj test przejścia ze starszej wersji. Przed zmianą
 formatu kopii sprawdź zgodność z poprzednimi plikami oraz test błędu
