@@ -1,6 +1,8 @@
+import { protectRecords } from "./account-records";
 import { MarginesDatabase } from "./index";
 import {
   CHECKPOINT,
+  PRIVATE_RECORDS,
   makeBackup,
   replaceCollection,
   validateBackup,
@@ -113,7 +115,12 @@ export async function openAccount(options: {
 }) {
   const { owner, passphrase, initial, offline, api = transport } = options;
   const store = new MarginesDatabase("margines-account:" + owner);
-  const release = await reserveAccount(owner);
+  const records = protectRecords(store, owner);
+  const releaseLock = await reserveAccount(owner);
+  function release() {
+    records.destroy();
+    releaseLock();
+  }
   try {
     const cached = await readCheckpoint(store);
     if (!cached && offline) throw new CloudError(0);
@@ -130,7 +137,19 @@ export async function openAccount(options: {
       checkpoint = await publish(api, owner, key, 0, validateBackup(initial, true));
     else throw new CloudError(409);
 
+    records.unlock(key.recordKeys);
     const frozen = await store.meta.get(SEALED);
+    if (cached && !frozen && !(await store.meta.get(PRIVATE_RECORDS))) {
+      // Older versions could leave unsent edits in an unsealed working set.
+      // Migrate those records atomically instead of replacing them with the cloud copy.
+      await records.upgrade(async () => {
+        await store.transaction("rw", store.tables, async () => {
+          const local = await makeBackup(readUserPreferences(store.name), null, store, true);
+          await replaceCollection(store, local);
+          await recordCheckpoint(store, cached);
+        });
+      });
+    }
     if (!cached || frozen) {
       const current =
         frozen && frozen.value !== "checkpoint"

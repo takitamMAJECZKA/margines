@@ -43,11 +43,9 @@ async function assertLanguageAvailable(
   sourceLanguage: LanguageCode,
   exceptId?: string,
 ): Promise<void> {
-  const duplicate = await db.dictionaries
-    .where("sourceLanguage")
-    .equals(sourceLanguage)
-    .filter((dictionary) => dictionary.id !== exceptId)
-    .first();
+  const duplicate = (await db.dictionaries.toArray()).some(
+    dictionary=>dictionary.sourceLanguage===sourceLanguage && dictionary.id!==exceptId,
+  );
 
   if (duplicate) {
     throw new ValidationError("Masz już słownik dla tego języka.");

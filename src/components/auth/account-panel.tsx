@@ -119,8 +119,8 @@ export function AccountPanel() {
             </Button>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            Zablokowanie lub wylogowanie szyfruje również oczekujące zmiany. Samo zamknięcie
-            karty może pozostawić jawną bazę roboczą.
+            Zmiany na koncie są szyfrowane przy zapisie, także offline. Zablokuj konto, aby
+            zakończyć dostęp w tej karcie.
           </p>
         </>
       )}

@@ -1,3 +1,6 @@
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+
 // v1: MRGN | version | purpose | KDF profile | cipher | salt | IV | ciphertext + tag
 // The entire header and the external record identity are authenticated.
 const MAGIC = new TextEncoder().encode("MRGN");
@@ -9,7 +12,11 @@ export const MIN_PASSPHRASE = 16;
 export const MAX_PASSPHRASE = 256;
 export type Context =
   { purpose: "file" } | { purpose: "sync" | "device"; owner: string; revision: number };
-export type VaultKey = { key: CryptoKey; salt: Uint8Array<ArrayBuffer> };
+export type VaultKey = {
+  key: CryptoKey;
+  salt: Uint8Array<ArrayBuffer>;
+  recordKeys?: Uint8Array;
+};
 
 export class EncryptionError extends Error {}
 const invalid = () =>
@@ -87,7 +94,17 @@ export async function unlockKey(
       "encrypt",
       "decrypt",
     ]);
-    return { key, salt };
+    const recordKeys =
+      context.purpose === "file"
+        ? undefined
+        : hkdf(
+            sha256,
+            bytes,
+            salt,
+            encoder.encode("margines:records:v1:" + context.owner),
+            64,
+          );
+    return { key, salt, recordKeys };
   } catch {
     throw new EncryptionError(
       "Nie udało się utworzyć klucza. Sprawdź obsługę WebAssembly i dostępną pamięć.",

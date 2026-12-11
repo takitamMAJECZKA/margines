@@ -13,6 +13,8 @@ import type {
 } from "./types";
 
 export class MarginesDatabase extends Dexie {
+  // Guests retain their original text indexes. Accounts replace this before opening.
+  indexToken: (purpose:"word"|"lookup", value:string)=>string = (_purpose,value)=>value;
   dictionaries!: Table<Dictionary, string>;
   words!: Table<Word, string>;
   meta!: Table<MetaEntry, string>;

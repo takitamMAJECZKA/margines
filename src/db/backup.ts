@@ -214,11 +214,13 @@ export async function restoreBackup(input: unknown): Promise<Backup> {
   return data;
 }
 
+export const PRIVATE_RECORDS = "protected-records-v1";
 export const CHECKPOINT = "encrypted-checkpoint-v1";
 
 // Caller supplies a read/write transaction covering all stores.
 export async function replaceCollection(db: MarginesDatabase, data: Backup) {
   await Promise.all(db.tables.map((table) => table.clear()));
+  if (db.name.startsWith("margines-account:")) await db.meta.put({key:PRIVATE_RECORDS,value:1});
   await db.dictionaries.bulkAdd(data.dictionaries);
   await db.words.bulkAdd(data.words);
   await db.sets.bulkAdd(data.sets);

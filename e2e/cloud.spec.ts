@@ -30,7 +30,7 @@ test("OTP, opt-in guest copy, two devices, offline edits, logout and guest isola
   const errors: string[] = [];
   const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
-    const second = await other.newPage();
+    let second = await other.newPage();
     for (const device of [page, second]) {
       device.on("pageerror", (error) => errors.push(error.message));
       device.on("request", (request) => {
@@ -65,7 +65,51 @@ test("OTP, opt-in guest copy, two devices, offline edits, logout and guest isola
     await second.getByLabel("Nazwa zestawu").fill("Czerwone maki");
     await second.getByRole("button", { name: "Utwórz zestaw" }).click();
     await expect(second.getByRole("button", { name: /Czerwone maki/ }).first()).toBeVisible();
+    // Close the active tab without a logout/lock handler. Inspect the on-disk
+    // stores from a new, offline tab before submitting any secret.
+    await second.close({ runBeforeUnload: false });
+    second = await other.newPage();
+    second.on("pageerror", (error) => errors.push(error.message));
+    second.on("request", (request) => {
+      if (request.url().includes("/api/account")) apiBodies.push(request.postData() ?? "");
+    });
     await second.goto("/settings");
+    const storage = await second.evaluate(async () => {
+      const name = "margines-account:" + localStorage.getItem("margines:active-owner");
+      const connection = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        const records = await Promise.all(
+          [...connection.objectStoreNames].map(async (name) => {
+            return new Promise<unknown[]>((resolve, reject) => {
+              const query = connection.transaction(name).objectStore(name).getAll();
+              query.onsuccess = () => resolve(query.result);
+              query.onerror = () => reject(query.error);
+            });
+          }),
+        );
+        return {
+          serialized: JSON.stringify(records),
+          sealed: records
+            .flat()
+            .filter(
+              (row) =>
+                !!row &&
+                typeof row === "object" &&
+                "ciphertext" in row &&
+                row.ciphertext instanceof Uint8Array,
+            ).length,
+        };
+      } finally {
+        connection.close();
+      }
+    });
+    expect(storage.serialized).not.toContain("Czerwone maki");
+    expect(storage.serialized).not.toContain("Angielski");
+    expect(storage.sealed).toBeGreaterThanOrEqual(2);
     await unlock(second);
     await second.getByRole("button", { name: "Zablokuj", exact: true }).click();
     await expect(second.getByText("Dostęp offline")).toBeVisible();

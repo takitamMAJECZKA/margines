@@ -273,8 +273,8 @@ export function AccountAccess({
               </label>
             )}
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Używaj zaufanego urządzenia. Odblokowana baza robocza jest jawna. Przed
-              zamknięciem karty wybierz „Zablokuj”, aby zaszyfrować zmiany offline.
+              Dane konta są szyfrowane także na tym urządzeniu. W trybie lokalnym bez konta
+              dane pozostają jawne.
             </p>
             <PassphraseForm
               create={create}
