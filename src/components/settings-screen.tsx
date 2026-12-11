@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, Languages, Palette } from "lucide-react";
 import { toast } from "sonner";
 
+import { AccountPanel } from "@/components/auth/account-panel";
 import { BackupPanel } from "@/components/backup-panel";
 import { AppHeader } from "@/components/app-header";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,7 @@ export function SettingsScreen() {
         </p>
 
         <div className="mt-8 grid gap-4">
+          <AccountPanel />
           <BackupPanel />
 
           <section className="rounded-2xl border border-border bg-card p-4 shadow-card sm:p-5">

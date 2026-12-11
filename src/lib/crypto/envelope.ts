@@ -8,7 +8,7 @@ export const OVERHEAD = HEADER + 16;
 export const MIN_PASSPHRASE = 16;
 export const MAX_PASSPHRASE = 256;
 export type Context =
-  { purpose: "file" } | { purpose: "sync"; owner: string; revision: number };
+  { purpose: "file" } | { purpose: "sync" | "device"; owner: string; revision: number };
 export type VaultKey = { key: CryptoKey; salt: Uint8Array<ArrayBuffer> };
 
 export class EncryptionError extends Error {}
@@ -20,7 +20,13 @@ export function isEncrypted(data: Uint8Array) {
 }
 
 function prefix(context: Context) {
-  return new Uint8Array([...MAGIC, 1, context.purpose === "file" ? 1 : 2, 1, 1]);
+  return new Uint8Array([
+    ...MAGIC,
+    1,
+    context.purpose === "file" ? 1 : context.purpose === "sync" ? 2 : 3,
+    1,
+    1,
+  ]);
 }
 
 function associatedData(header: Uint8Array, context: Context) {
@@ -41,8 +47,10 @@ async function compute(password: Uint8Array<ArrayBuffer>, salt: Uint8Array<Array
     return deriveBytes(password, salt);
   }
   const worker = new Worker(new URL("./derive.worker.ts", import.meta.url));
+  let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
     return await new Promise<Uint8Array>((resolve, reject) => {
+      deadline = setTimeout(() => reject(new Error("KDF timeout")), 45000);
       worker.onmessage = ({ data }) =>
         data instanceof Uint8Array && data.length === 32
           ? resolve(data)
@@ -52,6 +60,7 @@ async function compute(password: Uint8Array<ArrayBuffer>, salt: Uint8Array<Array
       worker.postMessage({ password, salt });
     });
   } finally {
+    clearTimeout(deadline);
     worker.terminate();
   }
 }
@@ -72,7 +81,9 @@ export async function unlockKey(
   let raw: Uint8Array | undefined;
   try {
     raw = await compute(password, salt);
-    const key = await crypto.subtle.importKey("raw", new Uint8Array(raw), "AES-GCM", false, [
+    if (!(raw.buffer instanceof ArrayBuffer)) throw new Error("Invalid key material");
+    const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+    const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, [
       "encrypt",
       "decrypt",
     ]);

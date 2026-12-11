@@ -9,9 +9,12 @@ import { OVERHEAD, isEncrypted, seal, unseal, unlockKey } from "@/lib/crypto/env
 
 const fileContext = { purpose: "file" } as const;
 
-export function decodeCollection(bytes: Uint8Array) {
+export function decodeCollection(bytes: Uint8Array, allowEmpty = false) {
   try {
-    return validateBackup(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    return validateBackup(
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+      allowEmpty,
+    );
   } catch {
     throw new BackupError("Nie można odczytać danych z kopii Marginesu.");
   } finally {

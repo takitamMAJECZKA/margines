@@ -254,7 +254,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      margines_read: { Args: { include_payload?: boolean }; Returns: Json }
+      margines_write: { Args: { expected_revision: number; payload: string }; Returns: number | null }
     }
     Enums: {
       [_ in never]: never

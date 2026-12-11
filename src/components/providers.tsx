@@ -7,8 +7,8 @@ import { Toaster } from "sonner";
 
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 
-// Konta i synchronizacja z Supabase są tymczasowo wyłączone. Aplikacja
-// przechowuje słowniki, słowa i postęp lokalnie w IndexedDB przeglądarki.
+import { CloudProvider } from "@/components/auth/cloud-provider";
+
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -34,7 +34,7 @@ export function Providers({ children }: { children: ReactNode }) {
       disableTransitionOnChange
     >
       <QueryClientProvider client={queryClient}>
-        {children}
+        <CloudProvider>{children}</CloudProvider>
         <Toaster
           position="top-center"
           offset={16}

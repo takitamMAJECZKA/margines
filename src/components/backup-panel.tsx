@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { EncryptionError } from "@/lib/crypto/envelope";
 import { decryptBackup, encryptedBackup, inspectFile } from "@/db/encrypted-backup";
+import { useCloud } from "@/components/auth/cloud-provider";
 import { PassphraseForm } from "@/components/auth/passphrase-form";
 import { db } from "@/db";
 import { BackupError, makeBackup, restoreBackup, type Backup } from "@/db/backup";
@@ -30,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 export function BackupPanel() {
+  const account = useCloud();
   const fileInput = useRef<HTMLInputElement>(null);
   const { setTheme } = useTheme();
   const [backup, setBackup] = useState<Backup | null>(null);
@@ -217,6 +219,8 @@ export function BackupPanel() {
                 {count != null ? ` (${wordCountLabel(count)})` : ""}, zestawy, historię i
                 ustawienia.
               </strong>{" "}
+              {account &&
+                "Po synchronizacji zastąpione dane trafią też na pozostałe urządzenia. "}
               Nie można jej cofnąć. Zamknij pozostałe karty Marginesu i zachowaj własną kopię.
             </p>
             <Button type="button" variant="outline" disabled={busy} onClick={download}>

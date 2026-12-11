@@ -4,7 +4,7 @@ import { normalizeWord } from "@/lib/utils";
 import { dictionaryFormSchema, setFormSchema, wordDraftSchema } from "@/lib/validation";
 import { DIFFICULT_SET_ID, RECENT_SET_ID } from "@/lib/study-scope";
 import type { UserPreferences } from "@/lib/user-preferences";
-import { db } from "./index";
+import { db as currentDb, type MarginesDatabase } from "./index";
 import { ONBOARDING_COMPLETED_KEY } from "./seed";
 
 export const MAX_BACKUP_SIZE = 32 * 1024 * 1024;
@@ -36,7 +36,7 @@ const word = z.strictObject({
   lastDailyReviewAt: time.nullable().optional(),
 });
 const set = z.strictObject({
-  ...setFormSchema.shape,
+  name: setFormSchema.shape.name.refine((name) => setFormSchema.safeParse({ name }).success),
   id: id.refine((value) => ![RECENT_SET_ID, DIFFICULT_SET_ID].includes(value)),
   dictionaryId: id,
   ...timestamps,
@@ -60,7 +60,7 @@ const backupSchema = z.strictObject({
   format: z.literal("margines"),
   version: z.literal(1),
   exportedAt: time,
-  dictionaries: z.array(dictionary).min(1),
+  dictionaries: z.array(dictionary),
   words: z.array(word),
   sets: z.array(set),
   setWords: z.array(membership),
@@ -94,12 +94,14 @@ function unique<T>(items: T[], key: (item: T) => string) {
   requireValid(new Set(items.map(key)).size === items.length);
 }
 
-export function validateBackup(input: unknown): Backup {
+export function validateBackup(input: unknown, allowEmpty = false): Backup {
   const result = backupSchema.safeParse(input);
   if (!result.success) {
     throw new BackupError("Nieprawidłowy plik lub nieobsługiwana wersja kopii Marginesu.");
   }
   const data = result.data;
+  if (!allowEmpty && !data.dictionaries.length)
+    throw new BackupError("Brak słowników do zapisania.");
   const dictionaries = indexById(data.dictionaries);
   const words = indexById(data.words);
   const sets = indexById(data.sets);
@@ -145,6 +147,8 @@ export function validateBackup(input: unknown): Backup {
 export async function makeBackup(
   preferences: UserPreferences,
   selectedDictionaryId: string | null,
+  db: MarginesDatabase = currentDb,
+  allowEmpty = false,
 ) {
   const snapshot = await db.transaction(
     "r",
@@ -157,19 +161,21 @@ export async function makeBackup(
       reviews: await db.reviews.toArray(),
     }),
   );
-  if (!snapshot.dictionaries.length) throw new BackupError("Brak słowników do zapisania.");
-  return validateBackup({
-    format: "margines",
-    version: 1,
-    exportedAt: Date.now(),
-    ...snapshot,
-    preferences,
-    selectedDictionaryId: snapshot.dictionaries.some(
-      (item) => item.id === selectedDictionaryId,
-    )
-      ? selectedDictionaryId
-      : null,
-  });
+  return validateBackup(
+    {
+      format: "margines",
+      version: 1,
+      exportedAt: Date.now(),
+      ...snapshot,
+      preferences,
+      selectedDictionaryId: snapshot.dictionaries.some(
+        (item) => item.id === selectedDictionaryId,
+      )
+        ? selectedDictionaryId
+        : null,
+    },
+    allowEmpty,
+  );
 }
 
 function checkSize(size: number) {
@@ -198,15 +204,26 @@ export async function readBackup(file: Blob) {
 
 /** Validate again at the write boundary. Any failed write aborts the whole replacement. */
 export async function restoreBackup(input: unknown): Promise<Backup> {
+  const db = currentDb;
   const data = validateBackup(input);
   await db.transaction("rw", db.tables, async () => {
-    await Promise.all(db.tables.map((table) => table.clear()));
-    await db.dictionaries.bulkAdd(data.dictionaries);
-    await db.words.bulkAdd(data.words);
-    await db.sets.bulkAdd(data.sets);
-    await db.setWords.bulkAdd(data.setWords);
-    await db.reviews.bulkAdd(data.reviews);
-    await db.meta.put({ key: ONBOARDING_COMPLETED_KEY, value: Date.now() });
+    const checkpoint = await db.meta.get(CHECKPOINT);
+    await replaceCollection(db, data);
+    if (checkpoint) await db.meta.put(checkpoint);
   });
   return data;
+}
+
+export const CHECKPOINT = "encrypted-checkpoint-v1";
+
+// Caller supplies a read/write transaction covering all stores.
+export async function replaceCollection(db: MarginesDatabase, data: Backup) {
+  await Promise.all(db.tables.map((table) => table.clear()));
+  await db.dictionaries.bulkAdd(data.dictionaries);
+  await db.words.bulkAdd(data.words);
+  await db.sets.bulkAdd(data.sets);
+  await db.setWords.bulkAdd(data.setWords);
+  await db.reviews.bulkAdd(data.reviews);
+  if (data.dictionaries.length)
+    await db.meta.put({ key: ONBOARDING_COMPLETED_KEY, value: Date.now() });
 }

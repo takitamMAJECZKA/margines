@@ -2,15 +2,16 @@
 
 import { useCallback, useMemo, useState } from "react";
 
+import { db } from "@/db";
 import type { Dictionary } from "@/db/types";
 
-export const SELECTED_DICTIONARY_KEY = "margines:selected-dictionary";
+const selectionKey = () => db.name + ":selected-dictionary";
 
 export function readSelectedDictionaryId(): string | null {
   if (typeof window === "undefined") return null;
 
   try {
-    return window.localStorage.getItem(SELECTED_DICTIONARY_KEY);
+    return window.localStorage.getItem(selectionKey());
   } catch {
     return null;
   }
@@ -18,7 +19,7 @@ export function readSelectedDictionaryId(): string | null {
 
 export function persistSelectedDictionaryId(id: string): void {
   try {
-    window.localStorage.setItem(SELECTED_DICTIONARY_KEY, id);
+    window.localStorage.setItem(selectionKey(), id);
   } catch {
     // Private mode / blocked storage: selection still works for this session.
   }

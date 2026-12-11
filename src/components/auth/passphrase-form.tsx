@@ -23,6 +23,7 @@ export function PassphraseForm({
   const first = useRef<HTMLInputElement>(null);
   const second = useRef<HTMLInputElement>(null);
   const [mismatch, setMismatch] = useState(false);
+  const [visible, setVisible] = useState(false);
   return (
     <form
       className="grid gap-3"
@@ -36,6 +37,7 @@ export function PassphraseForm({
           return;
         }
         setMismatch(false);
+        setVisible(false);
         event.currentTarget.reset();
         onSubmit(phrase);
       }}
@@ -51,7 +53,10 @@ export function PassphraseForm({
         <Input
           ref={first}
           id={id}
-          type="password"
+          type={visible ? "text" : "password"}
+          spellCheck={false}
+          autoCapitalize="none"
+          autoCorrect="off"
           autoComplete={create ? "new-password" : "current-password"}
           required
           minLength={MIN_PASSPHRASE}
@@ -59,6 +64,37 @@ export function PassphraseForm({
           disabled={busy}
         />
       </label>
+      {create && (
+        <div className="flex flex-wrap gap-3 text-xs font-medium text-primary">
+          <button
+            type="button"
+            className="py-1 underline underline-offset-4"
+            disabled={busy}
+            onClick={() => {
+              const random = crypto.getRandomValues(new Uint8Array(32));
+              first.current!.value = btoa(String.fromCharCode(...random))
+                .replaceAll("+", "-")
+                .replaceAll("/", "_")
+                .replace(/=+$/, "");
+              random.fill(0);
+              second.current!.value = "";
+              setVisible(true);
+              first.current!.select();
+              setMismatch(false);
+            }}
+          >
+            Wygeneruj i pokaż losową frazę
+          </button>
+          <button
+            type="button"
+            className="py-1 underline underline-offset-4"
+            disabled={busy}
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? "Ukryj frazę" : "Pokaż frazę"}
+          </button>
+        </div>
+      )}
       {create && (
         <label className="grid gap-1 text-sm font-medium">
           Powtórz frazę

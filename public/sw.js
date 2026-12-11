@@ -14,7 +14,7 @@ const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 
 /** Pages that should always be available offline, even before the first visit. */
-const CORE_PAGES = ["/", "/study", "/stats", "/settings", "/offline"];
+const CORE_PAGES = ["/", "/study", "/stats", "/settings", "/login", "/signup", "/offline"];
 
 /** Static files that are not part of the generated build manifest. */
 const CORE_FILES = [

@@ -12,7 +12,7 @@ import type {
   WordSet,
 } from "./types";
 
-class MarginesDatabase extends Dexie {
+export class MarginesDatabase extends Dexie {
   dictionaries!: Table<Dictionary, string>;
   words!: Table<Word, string>;
   meta!: Table<MetaEntry, string>;
@@ -21,8 +21,8 @@ class MarginesDatabase extends Dexie {
   setWords!: Table<SetWord, string>;
   reviews!: Table<Review, string>;
 
-  constructor() {
-    super("margines");
+  constructor(name = "margines") {
+    super(name);
 
     // v1 — initial store, shipped with the first public version of Margines.
     this.version(1).stores({
@@ -125,7 +125,14 @@ class MarginesDatabase extends Dexie {
   }
 }
 
-export const db = new MarginesDatabase();
+// Bind once, before mounting any account screens. Lock and logout reload the
+// document, so late writes cannot cross between two accounts.
+export let db = new MarginesDatabase();
+export function bindAccount(database: MarginesDatabase) {
+  if (db.name !== "margines" || database.name === "margines") throw new Error("Invalid workspace");
+  db.close();
+  db = database;
+}
 
 export type {
   Dictionary,

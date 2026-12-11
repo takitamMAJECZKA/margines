@@ -6,6 +6,23 @@ import { decryptBackup, encryptedBackup, inspectFile } from "@/db/encrypted-back
 import { DEFAULT_USER_PREFERENCES } from "@/lib/user-preferences";
 import { seal, unseal, unlockKey, EncryptionError } from "@/lib/crypto/envelope";
 
+// Generated independently with Python cryptography.hazmat Argon2id and AESGCM.
+// Fixed salt 00..0f and IV 10..1b are used only for this known-answer test.
+test("v1 envelope opens an independent reference vector", async () => {
+  const data = new Uint8Array(
+    Buffer.from(
+      "TVJHTgEBAQEAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRob30cDfSnPyUz0iJB2dWKTO85eky1aLW2PzAZjHZ26YPEFcHI2XSzvFK8=",
+      "base64",
+    ),
+  );
+  const file = { purpose: "file" } as const;
+  const key = await unlockKey("correct test phrase 2026", file, data);
+  assert.equal(
+    new TextDecoder().decode(await unseal(data, key, file)),
+    "margines v1 compatibility",
+  );
+});
+
 const phrase = "żółć oceany lasy ptaki góry";
 const context = { purpose: "sync", owner: "account-1", revision: 1 } as const;
 
