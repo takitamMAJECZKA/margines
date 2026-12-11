@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { createInitialDictionaries } from "@/db/dictionaries";
 import { completeOnboarding } from "@/db/seed";
@@ -256,7 +257,10 @@ export function DictionaryOnboarding({
         </Button>
       </div>
 
-      <p className="mt-6 text-[11px] leading-relaxed text-muted-foreground/80">
+      <Link href="/settings" className="mt-6 inline-block py-2 text-sm font-medium text-primary underline underline-offset-4">
+        Mam kopię zapasową — przywróć dane
+      </Link>
+      <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80">
         Słowniki, słowa i postęp zapisują się lokalnie w tej przeglądarce.
       </p>
     </main>
