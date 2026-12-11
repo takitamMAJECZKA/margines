@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   ArrowRight,
   Check,
@@ -102,8 +103,9 @@ export function QuizScreen({
 
     lockRef.current = true;
     const correct = option === question.answer;
-    void recordReview(question.word.id, correct, false).catch((error: unknown) => {
+    void recordReview(question.word.id, correct, "quiz").catch((error: unknown) => {
       console.error("Nie udało się zapisać odpowiedzi ABCD", error);
+      toast.error("Nie udało się zapisać odpowiedzi w statystykach.");
     });
 
     setSession({
@@ -195,7 +197,7 @@ export function QuizScreen({
             Uzupełnij zdanie
           </h1>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-            Wybierz brakujące słowo w zdaniu z Tatoeba. Ten tryb nie zmienia
+            Wybierz brakujące słowo w zapisanym zdaniu. Ten tryb nie zmienia
             gwiazdek znajomości — służy do szybkiej powtórki ze zdań.
           </p>
 
@@ -251,7 +253,7 @@ export function QuizScreen({
               </p>
               <p className="mt-1">
                 {candidates.length === 0
-                  ? "W tym zakresie nie ma słów z zapisanym zdaniem z Tatoeba. Otwórz edycję słowa i pobierz przykładowe zdanie."
+                  ? "Brak zdań z rozpoznanym słowem do uzupełnienia. Otwórz edycję słowa i pobierz przykładowe zdanie."
                   : "Do czterech odpowiedzi potrzebujesz co najmniej 4 różnych słów w tym słowniku."}
               </p>
             </div>

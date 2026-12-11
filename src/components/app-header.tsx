@@ -1,7 +1,7 @@
 import { Brand } from "@/components/brand";
 import { OfflineBadge } from "@/components/offline-badge";
 import Link from "next/link";
-import { Settings2 } from "lucide-react";
+import { ChartNoAxesColumn, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function AppHeader() {
@@ -11,6 +11,9 @@ export function AppHeader() {
         <Brand />
         <div className="flex items-center gap-1.5">
           <OfflineBadge />
+          <Button asChild variant="ghost" size="icon" className="text-muted-foreground" aria-label="Statystyki" title="Statystyki">
+            <Link href="/stats"><ChartNoAxesColumn aria-hidden="true" /></Link>
+          </Button>
           <Button asChild variant="ghost" size="icon" aria-label="Ustawienia" title="Ustawienia" className="text-muted-foreground hover:text-foreground">
             <Link href="/settings"><Settings2 aria-hidden="true" /></Link>
           </Button>

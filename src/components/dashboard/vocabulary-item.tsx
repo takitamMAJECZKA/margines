@@ -196,14 +196,14 @@ export function VocabularyItem({
             <span aria-hidden="true">·</span>
             <Clock3 className="size-3" aria-hidden="true" />
             <span>
-              {word.lastAppearedAt
+              {word.lastReviewedAt
                 ? `Ostatnio ${new Intl.DateTimeFormat("pl-PL", {
                     day: "numeric",
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
-                  }).format(word.lastAppearedAt)}`
-                : "Jeszcze nie pokazano"}
+                  }).format(word.lastReviewedAt)}`
+                : "Jeszcze bez powtórki"}
             </span>
           </div>
         </div>

@@ -36,14 +36,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { listDictionaries } from "@/db/dictionaries";
 import { listSets, listWordsForSet } from "@/db/sets";
-import type { Word, WordSet } from "@/db/types";
+import type { WordSet } from "@/db/types";
 import {
-  markWordAppeared,
   recordReview,
   restoreWordProgress,
   listWords,
   type WordProgress,
 } from "@/db/words";
+import { toast } from "sonner";
+import { db } from "@/db";
+import { dailyReviewWords, difficultWords, nextReview } from "@/lib/learning";
+import { useCurrentTime } from "@/hooks/use-current-time";
 import { useDatabaseReady } from "@/hooks/use-database-ready";
 import { useDictionarySelection } from "@/hooks/use-dictionary-selection";
 import { useSpeech } from "@/hooks/use-speech";
@@ -54,6 +57,7 @@ import {
   languagePairLabel,
 } from "@/lib/languages";
 import {
+  DIFFICULT_SET_ID,
   isRecentSetId,
   recentWords,
   resolveStudySet,
@@ -86,30 +90,6 @@ function pairedPromptSizeClass(text: string): string {
   return "text-sm sm:text-base";
 }
 
-const DAILY_REVIEW_INTERVALS = [0, 3, 24, 24 * 3, 24 * 7, 24 * 20].map(
-  (hours) => hours * 60 * 60 * 1000,
-);
-
-function isDueForDailyReview(word: Word, now = Date.now()): boolean {
-  const score = Math.max(0, Math.min(5, word.knowledgeScore ?? 0));
-  if (!word.lastAppearedAt) return true;
-  return now - word.lastAppearedAt >= DAILY_REVIEW_INTERVALS[score];
-}
-
-function dailyReviewWords(words: Word[], now = Date.now()): Word[] {
-  const due = words.filter((word) => isDueForDailyReview(word, now));
-  if (due.length > 0 || words.length === 0) return due;
-
-  const lowestScore = Math.min(
-    ...words.map((word) => Math.max(0, Math.min(5, word.knowledgeScore ?? 0))),
-  );
-  return lowestScore === 5
-    ? []
-    : words.filter(
-        (word) => Math.max(0, Math.min(5, word.knowledgeScore ?? 0)) === lowestScore,
-      );
-}
-
 export function StudyScreen() {
   const searchParams = useSearchParams();
   const initialSetId = searchParams.get("set");
@@ -138,6 +118,7 @@ function StudyScreenContent({
   mode: StudyMode;
 }) {
   const { ready } = useDatabaseReady();
+  const now = useCurrentTime();
   const dictionaries = useLiveQuery(() => listDictionaries(), []);
   const { selected } = useDictionarySelection(dictionaries, initialDictionaryId);
 
@@ -155,6 +136,12 @@ function StudyScreenContent({
   const words = useLiveQuery(
     () => {
       if (!selected || sets === undefined) return undefined;
+      if (scopeId === DIFFICULT_SET_ID) {
+        return Promise.all([
+          listWords(selected.id),
+          db.reviews.where("dictionaryId").equals(selected.id).toArray(),
+        ]).then(([words, history]) => difficultWords(words, history));
+      }
       if (scopeId && isRecentSetId(scopeId)) {
         return listWords(selected.id).then(recentWords);
       }
@@ -180,7 +167,7 @@ function StudyScreenContent({
   }
 
   const studyWords =
-    words && mode === "daily" ? dailyReviewWords(words) : (words ?? []);
+    words && mode === "daily" ? dailyReviewWords(words, now) : (words ?? []);
 
   const [session, dispatch] = useReducer(studyReducer, null);
   const isStudying = Boolean(session && !session.finished);
@@ -205,6 +192,7 @@ function StudyScreenContent({
       })
       .catch((error: unknown) => {
         console.error("Could not save study progress", error);
+        toast.error("Nie udało się zapisać zmiany postępu. Odśwież stronę.");
       });
   }
 
@@ -241,6 +229,8 @@ function StudyScreenContent({
       ),
     );
     const answerIndex = session.history.length;
+    const progress = previousProgressRef.current;
+    const reviewMode = session.mode;
 
     dispatch({
       type: "answer",
@@ -248,11 +238,7 @@ function StudyScreenContent({
       ...(isDaily ? { knowledgeScore } : {}),
     });
     enqueueWrite(async () => {
-      previousProgressRef.current[answerIndex] = await recordReview(
-        id,
-        known,
-        isDaily,
-      );
+      progress[answerIndex] = await recordReview(id, known, reviewMode);
     });
   }
 
@@ -268,25 +254,18 @@ function StudyScreenContent({
     const entry = session.history[entryIndex];
     if (!entry) return;
 
+    const progress = previousProgressRef.current;
     dispatch({ type: "undo" });
     enqueueWrite(async () => {
-      const previous = previousProgressRef.current[entryIndex];
+      const previous = progress[entryIndex];
       if (!previous) return;
 
       await restoreWordProgress(entry.answer.wordId, previous);
-      previousProgressRef.current.length = entryIndex;
+      progress.length = entryIndex;
     });
   }
 
   const currentWordId = session?.current?.id;
-  const sessionAttempts = session?.attempts;
-
-  useEffect(() => {
-    if (!currentWordId) return;
-    void markWordAppeared(currentWordId).catch((error) => {
-      console.error("Could not save flashcard appearance", error);
-    });
-  }, [currentWordId, sessionAttempts]);
 
   useEffect(() => {
     stopSpeech();
@@ -402,6 +381,15 @@ function StudyScreenContent({
     return <StudyScreenFallback />;
   }
 
+  if (!session && words.length === 0 && scopeId === DIFFICULT_SET_ID) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <StudyHeader />
+        <StudyEmpty title="Brak trudnych słów" description="Trafiają tu słowa z ostatnią błędną odpowiedzią lub co najmniej dwoma błędami w pięciu ostatnich próbach." />
+      </div>
+    );
+  }
+
   if (words.length === 0) {
     return (
       <div className="flex min-h-dvh flex-col">
@@ -438,17 +426,7 @@ function StudyScreenContent({
     );
   }
 
-  if (mode === "daily" && studyWords.length === 0) {
-    return (
-      <div className="flex min-h-dvh flex-col">
-        <StudyHeader />
-        <StudyEmpty
-          title="Na dziś wszystko powtórzone"
-          description="Kolejne słowa pojawią się w codziennej powtórce, gdy nadejdzie ich termin."
-        />
-      </div>
-    );
-  }
+  const next = nextReview(words, now);
 
   const total = session?.cards.length ?? studyWords.length;
   const knownCount = session?.knownIds.length ?? 0;
@@ -532,7 +510,7 @@ function StudyScreenContent({
             <div className="mt-5 border-t border-dashed border-border pt-4 text-xs leading-relaxed text-muted-foreground">
               {mode === "daily" ? (
                 <>
-                  Wynik 0: przy każdej powtórce · 1: co 3 h · 2: co 24 h · 3: co 3 dni · 4: co tydzień · 5: co 20 dni.
+                  Nowe słowa są dostępne od razu. Po odpowiedzi z wynikiem 0 wrócą za 10 min. Kolejne poziomy to 3 h, 24 h, 3 dni, tydzień i 20 dni.
                   W codziennej powtórce błędna odpowiedź odejmuje punkt, poprawna dodaje punkt.
                 </>
               ) : (
@@ -584,9 +562,15 @@ function StudyScreenContent({
             </button>
           </div>
 
+          {mode === "daily" && studyWords.length === 0 ? (
+            <p role="status" className="mt-5 text-center text-sm text-muted-foreground">
+              Wszystko powtórzone. {next && `Następna powtórka ${new Date(next).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" })}.`}
+            </p>
+          ) : null}
           <Button
             type="button"
             size="lg"
+            disabled={studyWords.length === 0}
             onClick={startSession}
             className="mt-4 h-13 w-full text-[0.95rem]"
           >
@@ -635,7 +619,7 @@ function StudyScreenContent({
           contextName={scopedSet?.name ?? selected.name}
           onRestart={startSession}
           onUndo={undoLastAnswer}
-          canRestart={mode !== "daily" || studyWords.length > 0}
+          canRestart={studyWords.length > 0}
           onChangeScope={resetSession}
         />
       ) : (
@@ -891,7 +875,7 @@ function StudyScreenContent({
 
           <p className="mt-5 text-center text-[11px] leading-relaxed text-muted-foreground">
             Przesuń fiszkę w lewo, aby powtórzyć, albo w prawo, aby oznaczyć ją jako
-            znaną. „Nie znam” wraca na koniec sesji.
+            znaną. {session.mode === "daily" ? "Każdą kartę zobaczysz tylko raz." : "„Nie znam” wraca na koniec sesji."}
           </p>
         </main>
       )}
