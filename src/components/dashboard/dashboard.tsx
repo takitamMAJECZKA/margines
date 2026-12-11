@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { booksForWords } from "@/lib/books";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   Clock3,
   FolderOpen,
   ListPlus,
@@ -168,6 +171,7 @@ export function Dashboard() {
   }, [allWords, activeSet, activeSetId, memberships]);
 
   const normalizedSearch = foldForSearch(search.trim());
+  const books = useMemo(() => booksForWords(allWords ?? []), [allWords]);
 
   const filteredWords = useMemo(() => {
     if (!normalizedSearch) return words;
@@ -178,6 +182,7 @@ export function Dashboard() {
         word.translation,
         word.exampleSentence,
         word.exampleTranslation,
+        ...(word.passages ?? []).flatMap((item) => [item.title, item.quote, item.location, item.meaning]),
       ].some((value) => foldForSearch(value).includes(normalizedSearch)),
     );
   }, [words, normalizedSearch]);
@@ -469,6 +474,28 @@ export function Dashboard() {
               wordSet={activeSet}
               dictionary={selected}
             />
+
+            {!activeSet && books.length > 0 && (
+              <section aria-label="Moje lektury" className="mt-7">
+                <h2 className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">Moje lektury</h2>
+                <ul className="mt-3 divide-y border-y">
+                  {books.map((book) => (
+                    <li key={book.id} className="flex items-center gap-3 py-3">
+                      <BookOpen className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                      <button type="button" className="min-w-0 flex-1 text-left" title="Szukaj tytułu w słowniku"
+                        onClick={() => updateSearch(book.name)}>
+                        <span className="block break-words font-display text-lg">{book.name}</span>
+                        <span className="text-xs text-muted-foreground">{wordCountLabel(book.words.length)}</span>
+                      </button>
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={{ pathname: "/study", query: { dictionary: selected.id, set: book.id } }}
+                          aria-label={`Ćwicz słowa z książki ${book.name}`}>Ćwicz</Link>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {activeSet ? null : (
               <section className="mt-7" aria-labelledby="sets-heading">

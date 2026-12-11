@@ -6,11 +6,19 @@ import { db } from "@/db";
 import { BackupError, backupBlob, makeBackup, MAX_BACKUP_SIZE, readBackup, restoreBackup, validateBackup } from "@/db/backup";
 import { deleteDictionary } from "@/db/dictionaries";
 import { isOnboardingComplete } from "@/db/seed";
-import { recordReview } from "@/db/words";
+import { recordReview, updateWord } from "@/db/words";
+import { booksForWords } from "@/lib/books";
 import { DEFAULT_USER_PREFERENCES } from "@/lib/user-preferences";
 
 async function setup() {
   const { word, english } = await fixture();
+  await updateWord(word.id, {
+    ...word,
+    passages: [
+      { title: "Lektura", location: "s. 33", quote: "Good dog.", meaning: "piesek" },
+      { title: "lektura", location: "s. 34", quote: "A dog.", meaning: "" },
+    ],
+  });
   await recordReview(word.id, true, "daily");
   await db.meta.put({ key: "private-setting", value: "should-not-be-exported" });
   return makeBackup(DEFAULT_USER_PREFERENCES, english.id);
@@ -26,6 +34,12 @@ test("a real JSON round trip restores memberships, answers and settings with sta
   await restoreBackup(decoded);
   assert.equal(await isOnboardingComplete(), true);
   assert.deepEqual(await db.words.toArray(), decoded.words);
+  const books = booksForWords(await db.words.toArray());
+  assert.equal(books.length, 1);
+  assert.equal(books[0].words.length, 1);
+  assert.equal(books[0].words[0].translation, "piesek");
+  assert.equal(books[0].words[0].exampleSentence, "Good dog.");
+  assert.equal(decoded.words[0].translation, "pies");
   assert.deepEqual(await db.setWords.toArray(), decoded.setWords);
   assert.deepEqual(await db.reviews.toArray(), decoded.reviews);
   const copy = await makeBackup(backup.preferences, backup.selectedDictionaryId);

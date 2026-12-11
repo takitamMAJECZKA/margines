@@ -45,7 +45,7 @@ const OPTIONS: Array<{
     name: "Angielski",
     label: "Angielski → polski",
     description:
-      "Tłumaczenie na polski, przykładowe zdanie i rodzajnik a/an dla rzeczowników.",
+      "Tłumaczenie na polski, wymowa i przykładowe zdanie.",
   },
   {
     code: "de",

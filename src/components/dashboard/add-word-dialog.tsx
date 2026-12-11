@@ -412,7 +412,7 @@ export function AddWordDialog({
                   ? inputLanguage === "pl"
                     ? `Wpisz słowo po polsku. Przetłumaczymy je na ${LANGUAGES[sourceLanguage].name} i dodamy do tego słownika.`
                     : `Wpisz słowo po ${LANGUAGES[sourceLanguage].adjective}. Domyślnie tłumaczymy je na polski.`
-                  : "Wpisz słowo i tłumaczenie. W słowniku ojczystym wszystko dodajesz ręcznie."}
+                  : "Wpisz słowo. Poszukamy definicji w polskim Wikisłowniku. Możesz ją też wpisać ręcznie."}
               </DialogDescription>
             </DialogHeader>
 

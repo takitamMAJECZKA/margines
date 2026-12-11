@@ -54,6 +54,12 @@ export const dictionaryFormSchema = z
 export type DictionaryFormValues = z.infer<typeof dictionaryFormSchema>;
 
 export const wordDraftSchema = z.object({
+  passages: z.array(z.strictObject({
+    title: z.string().trim().min(1, "Podaj tytuł książki albo usuń pusty wpis.").max(140),
+    location: z.string().trim().max(80),
+    quote: z.string().trim().max(500),
+    meaning: z.string().trim().max(200),
+  })).max(50).optional(),
   originalWord: wordTextSchema,
   translation: z
     .string()

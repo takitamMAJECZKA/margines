@@ -14,12 +14,20 @@ export interface Dictionary {
   updatedAt: number;
 }
 
+export interface Passage {
+  title: string;
+  location: string;
+  quote: string;
+  meaning: string;
+}
+
 export interface Word {
   id: string;
   dictionaryId: string;
   originalWord: string;
   /** Lower-cased lookup key, indexed together with dictionaryId. */
   normalizedWord: string;
+  passages?: Passage[];
   translation: string;
   exampleSentence: string;
   exampleTranslation: string;
@@ -92,6 +100,7 @@ export type DictionaryDraft = Pick<
 export type WordDraft = Pick<
   Word,
   | "originalWord"
+  | "passages"
   | "translation"
   | "exampleSentence"
   | "exampleTranslation"

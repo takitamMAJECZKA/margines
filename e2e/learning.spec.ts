@@ -13,7 +13,16 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
   await page.getByRole("button", { name: "Dodaj pierwsze słowo" }).click();
   await page.locator("#new-word").fill("dog");
   await page.getByRole("button", { name: "Sprawdź słowo" }).click();
+  await page.getByRole("button", { name: "Dodaj fragment książki" }).click();
+  await page.getByLabel("Tytuł książki").fill("My notebook");
+  await page.getByLabel("Strona lub rozdział").fill("s. 25");
+  await page.getByLabel("Cytat").fill("A dog barked.");
   await page.getByRole("button", { name: "Zapisz słowo" }).click();
+  await page.getByRole("link", { name: "Ćwicz słowa z książki My notebook" }).click();
+  await expect(page.getByRole("main").getByText("My notebook", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Zakres nauki" })).toHaveValue(/^book:/);
+  expect(page.url()).not.toContain("notebook");
+  await page.getByRole("link", { name: "Słownik", exact: true }).click();
   await page.getByRole("link", { name: /Codzienna powtórka/ }).click();
   await page.getByRole("button", { name: "Rozpocznij codzienną powtórkę" }).click();
   await page.getByRole("button", { name: "Pokaż słowo" }).click();
@@ -53,6 +62,7 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
     await expect(restored.getByText("Błędne · 1")).toBeVisible();
     await restored.goto("/");
     await expect(restored.getByRole("heading", { name: "dog" })).toBeVisible();
+    await expect(restored.getByText("„A dog barked.”")).toBeVisible();
     await expect(restored.getByText("Wszystko powtórzone")).toBeVisible();
     await restored.goto("/study");
     const format = restored.getByLabel("Sposób nauki");

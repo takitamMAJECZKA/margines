@@ -175,6 +175,13 @@ export function VocabularyItem({
             </span>
           </div>
 
+          {word.passages?.map(({ title, location, quote, meaning }, index) => (
+            <blockquote key={index} className="mt-3 break-words border-l-2 border-primary/40 pl-3">
+              <p className="text-xs font-medium text-primary">{title}{location && ` · ${location}`}</p>
+              {quote && <p className="mt-1 font-display text-base">„{quote}”</p>}
+              {meaning && <p className="mt-1 text-sm text-muted-foreground">{meaning}</p>}
+            </blockquote>
+          ))}
           {hasExample ? (
             <blockquote className="mt-2.5 border-l-2 border-border/90 pl-3">
               <p className="text-sm leading-relaxed text-foreground/85">

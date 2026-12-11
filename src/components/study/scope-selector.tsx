@@ -25,7 +25,7 @@ export function StudyScopeSelector({
         <option value={DIFFICULT_SET_ID}>{DIFFICULT_SET_NAME}</option>
         {sets.map((set) => (
           <option key={set.id} value={set.id}>
-            {set.name}
+            {set.id.startsWith("book:") ? `Lektura · ${set.name}` : set.name}
           </option>
         ))}
       </NativeSelect>

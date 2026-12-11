@@ -51,6 +51,7 @@ import { useDatabaseReady } from "@/hooks/use-database-ready";
 import { useDictionarySelection } from "@/hooks/use-dictionary-selection";
 import { useSpeech } from "@/hooks/use-speech";
 import { clozeSentence } from "@/lib/cloze";
+import { booksForWords } from "@/lib/books";
 import {
   DICTIONARY_COLOR_HEX,
   LANGUAGES,
@@ -130,14 +131,22 @@ function StudyScreenContent({
   );
 
   const [scopeId, setScopeId] = useState<string | null>(initialSetId);
+  const dictionaryWords = useLiveQuery(
+    () => (selected ? listWords(selected.id) : undefined),
+    [selected?.id],
+  );
+  const books = useMemo(() => booksForWords(dictionaryWords ?? []), [dictionaryWords]);
+  const scopes = useMemo(() => [...(sets ?? []), ...books], [sets, books]);
+  const book = books.find((item) => item.id === scopeId);
   const scopedSet = useMemo(
-    () => (scopeId ? resolveStudySet(sets, scopeId, selected) : null),
-    [scopeId, sets, selected],
+    () => (scopeId ? resolveStudySet(scopes, scopeId, selected) : null),
+    [scopeId, scopes, selected],
   );
 
-  const words = useLiveQuery(
+  const scopedWords = useLiveQuery(
     () => {
       if (!selected || sets === undefined) return undefined;
+      if (!scopeId || scopeId.startsWith("book:")) return [];
       if (scopeId === DIFFICULT_SET_ID) {
         return Promise.all([
           listWords(selected.id),
@@ -152,11 +161,7 @@ function StudyScreenContent({
     [selected?.id, sets, scopeId, scopedSet?.id],
   );
 
-  // Quiz distractors may come from the whole dictionary, not just the scope.
-  const dictionaryWords = useLiveQuery(
-    () => (selected ? listWords(selected.id) : undefined),
-    [selected?.id],
-  );
+  const words = !scopeId ? dictionaryWords : book?.words ?? scopedWords;
 
   const showExamples = useSyncExternalStore(
     subscribeUserPreferences,
@@ -433,7 +438,7 @@ function StudyScreenContent({
         wordSet={scopedSet}
         words={words}
         dictionaryWords={dictionaryWords}
-        sets={sets ?? []}
+        sets={scopes}
         onChangeScope={changeScope}
       />
     );
@@ -488,7 +493,7 @@ function StudyScreenContent({
               </div>
             )}
             <StudyScopeSelector
-              sets={sets ?? []}
+              sets={scopes}
               value={scopedSet?.id ?? ""}
               onChange={changeScope}
             />
@@ -795,6 +800,11 @@ function StudyScreenContent({
                       <p className={`text-balance font-display leading-[1.3] font-medium tracking-[-0.025em] whitespace-pre-line break-words text-foreground/85 ${pairedPromptSizeClass(session.current.exampleSentence)}`}>
                         „{session.current.exampleSentence}”
                       </p>
+                      {session.current.exampleType === "manual" && session.current.exampleSource ? (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {session.current.exampleSource} {session.current.exampleAttribution}
+                        </p>
+                      ) : null}
                       {session.current.exampleTranslation ? (
                         <p className="mt-2 border-t border-border/50 pt-2 text-sm leading-relaxed text-foreground/80 sm:text-base">
                           <span className="font-medium text-muted-foreground/80">
