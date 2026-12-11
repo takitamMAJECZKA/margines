@@ -153,7 +153,7 @@ async function searchTatoeba(
     );
   }
 
-  const data = await readJson<TatoebaResponse>(response, signal);
+  const data = await readJson<TatoebaResponse>(response);
   return data.data ?? [];
 }
 

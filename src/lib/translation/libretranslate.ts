@@ -7,7 +7,6 @@ import { TRANSLATION_TIMEOUT_MS } from "./types";
 
 interface LibreTranslateResponse {
   translatedText?: string;
-  error?: string;
 }
 
 export function createLibreTranslateProvider(
@@ -62,7 +61,7 @@ export function createLibreTranslateProvider(
       if (!translated) {
         throw new ProviderRequestError(
           "UNAVAILABLE",
-          data.error || "LibreTranslate nie zwrócił tłumaczenia.",
+          "LibreTranslate nie zwrócił tłumaczenia.",
         );
       }
 

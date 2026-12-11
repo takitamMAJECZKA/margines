@@ -1,121 +1,54 @@
+import { readBytes } from "./body";
 import { ProviderRequestError } from "./errors";
 
 interface TimedFetchOptions extends RequestInit {
   timeoutMs?: number;
 }
 
-const TIMEOUT_MESSAGE = "Zewnętrzna usługa odpowiada zbyt wolno. Spróbuj ponownie.";
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
-}
+const MAX_PROVIDER_BYTES = 2 * 1024 * 1024;
+type ProviderResponse = Pick<Response, "ok" | "status" | "body"> & { signal: AbortSignal };
 
 function timeoutError(): ProviderRequestError {
-  return new ProviderRequestError("TIMEOUT", TIMEOUT_MESSAGE);
+  return new ProviderRequestError(
+    "TIMEOUT",
+    "Zewnętrzna usługa odpowiada zbyt wolno. Spróbuj ponownie.",
+  );
 }
 
-/**
- * Fetch with a hard timeout. External AI/translation APIs must never leave the
- * UI waiting indefinitely. The optional caller signal lets a whole operation
- * (for example a multi-request example lookup) enforce one shared deadline.
- */
+/** Keep the same deadline active through response consumption. */
 export async function fetchWithTimeout(
   input: string | URL,
-  { timeoutMs = 10_000, signal: externalSignal, ...init }: TimedFetchOptions = {},
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const abort = () => controller.abort();
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      abort();
-    } else {
-      externalSignal.addEventListener("abort", abort, { once: true });
-    }
-  }
-
+  { timeoutMs = 10_000, signal: external, ...init }: TimedFetchOptions = {},
+): Promise<ProviderResponse> {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const signal = external ? AbortSignal.any([external, deadline]) : deadline;
   try {
-    return await fetch(input, {
+    const response = await fetch(input, {
       ...init,
       cache: "no-store",
-      signal: controller.signal,
+      redirect: "error",
+      signal,
     });
-  } catch (error) {
-    if (controller.signal.aborted || isAbortError(error)) {
-      throw timeoutError();
+    if (!response.ok) {
+      // Only status codes are used for provider errors.
+      void response.body?.cancel().catch(() => undefined);
     }
-
+    return { ok: response.ok, status: response.status, body: response.body, signal };
+  } catch {
+    if (signal.aborted) throw timeoutError();
     throw new ProviderRequestError(
       "UNAVAILABLE",
       "Nie udało się połączyć z zewnętrzną usługą.",
     );
-  } finally {
-    clearTimeout(timer);
-    externalSignal?.removeEventListener("abort", abort);
   }
 }
 
-async function readBodyText(
-  response: Response,
-  signal?: AbortSignal,
-): Promise<string> {
-  const bodyPromise = response.text();
-
-  if (!signal) return bodyPromise;
-
-  if (signal.aborted) {
-    // Drain the body so the underlying socket can be released.
-    bodyPromise.catch(() => undefined);
-    throw timeoutError();
-  }
-
-  return new Promise<string>((resolve, reject) => {
-    const onAbort = () => reject(timeoutError());
-
-    signal.addEventListener("abort", onAbort, { once: true });
-    bodyPromise.then(
-      (text) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(text);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
-/**
- * Read and parse a JSON body under the same deadline as the request. Headers
- * can arrive quickly while the body stalls, so the caller's signal also covers
- * the body read.
- */
-export async function readJson<T>(
-  response: Response,
-  signal?: AbortSignal,
-): Promise<T> {
-  let text: string;
-
+export async function readJson<T>({ body, signal }: ProviderResponse): Promise<T> {
   try {
-    text = await readBodyText(response, signal);
-  } catch (error) {
-    if (error instanceof ProviderRequestError) throw error;
-
-    if (signal?.aborted || isAbortError(error)) {
-      throw timeoutError();
-    }
-
-    throw new ProviderRequestError(
-      "UNAVAILABLE",
-      "Zewnętrzna usługa zwróciła nieprawidłową odpowiedź.",
-    );
-  }
-
-  try {
-    return JSON.parse(text) as T;
+    const bytes = await readBytes(body, MAX_PROVIDER_BYTES, signal);
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
   } catch {
+    if (signal.aborted) throw timeoutError();
     throw new ProviderRequestError(
       "UNAVAILABLE",
       "Zewnętrzna usługa zwróciła nieprawidłową odpowiedź.",

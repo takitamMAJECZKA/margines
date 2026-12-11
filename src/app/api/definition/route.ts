@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 import { issueFromError } from "@/lib/server/errors";
 import { findPolishDefinitions } from "@/lib/wiktionary/polish";
-import { definitionRequestSchema, firstZodError } from "@/lib/validation";
+import { definitionRequestSchema } from "@/lib/validation";
+import { parseProviderRequest } from "@/lib/server/request";
 import type { DefinitionResponse } from "@/types/api";
 
 /**
@@ -11,24 +12,8 @@ import type { DefinitionResponse } from "@/types/api";
  * instead of a translation.
  */
 export async function POST(request: Request) {
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Nieprawidłowe dane wejściowe." },
-      { status: 400 },
-    );
-  }
-
-  const parsed = definitionRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: firstZodError(parsed.error) },
-      { status: 400 },
-    );
-  }
+  const parsed = await parseProviderRequest(request, definitionRequestSchema);
+  if (!parsed.ok) return parsed.response;
 
   const { word } = parsed.data;
 
