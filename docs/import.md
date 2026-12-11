@@ -31,4 +31,11 @@ oraz zestawy bez zmian. Przy powtórzeniu w pliku liczy się pierwszy wpis.
 
 **Zapisz nowe słowa** dodaje słowa i przypisania w jednej transakcji.
 Jeśli zapis się nie uda, import nie pozostawi częściowo dodanej listy.
+
+## Testy
+
 Testy podglądu uruchom poleceniem `npx tsx@4 --test tests/import.test.ts`.
+Po dołączeniu konfiguracji Playwright z [PR #4](https://github.com/takitamMAJECZKA/margines/pull/4)
+wykonaj `npm run build` i `npm run test:e2e -- e2e/import.spec.mjs`.
+Scenariusz sprawdza błędy wierszy, import pliku do zestawu, pomijanie duplikatów
+i brak zapytań do usług zewnętrznych przez API aplikacji.
