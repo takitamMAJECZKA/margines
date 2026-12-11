@@ -4,7 +4,8 @@ import { fixture } from "./fixtures";
 import { makeBackup, MAX_BACKUP_SIZE } from "@/db/backup";
 import { decryptBackup, encryptedBackup, inspectFile } from "@/db/encrypted-backup";
 import { DEFAULT_USER_PREFERENCES } from "@/lib/user-preferences";
-import { seal, unseal, unlockKey, EncryptionError } from "@/lib/crypto/envelope";
+import { newRecoveryKey } from "@/lib/crypto/recovery";
+import { OVERHEAD, seal, unseal, unlockKey, EncryptionError } from "@/lib/crypto/envelope";
 
 // Generated independently with Python cryptography.hazmat Argon2id and AESGCM.
 // Fixed salt 00..0f and IV 10..1b are used only for this known-answer test.
@@ -38,7 +39,33 @@ test("authenticated file round trip, randomized salt and nonce, old JSON and inv
   await assert.rejects(decryptBackup(a, phrase + "?"), EncryptionError);
   await assert.rejects(encryptedBackup(data, "short"), EncryptionError);
   assert.deepEqual(await inspectFile(new Blob([JSON.stringify(data)])), data);
-  await assert.rejects(inspectFile({ size: MAX_BACKUP_SIZE + 100 } as Blob), /limit/);
+  await assert.rejects(inspectFile({ size: MAX_BACKUP_SIZE + OVERHEAD + 1 } as Blob), /limit/);
+});
+
+test("optional v2 recovery is bound to this file, retains normal unlock, and authenticates the wrapper", async () => {
+  const { english } = await fixture();
+  const data = await makeBackup(DEFAULT_USER_PREFERENCES, english.id);
+  const recovery = newRecoveryKey();
+  const file = await encryptedBackup(data, { phrase, enroll: recovery });
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  assert.equal(bytes[4], 2);
+  assert.equal(bytes.length, new TextEncoder().encode(JSON.stringify(data)).length + OVERHEAD);
+  assert.equal((await file.text()).includes(recovery), false);
+  assert.deepEqual(await decryptBackup(file, { recovery }), data);
+  assert.deepEqual(await decryptBackup(file, phrase), data);
+  await assert.rejects(decryptBackup(file, { recovery: newRecoveryKey() }), EncryptionError);
+  await assert.rejects(decryptBackup(file, { recovery: "invalid" }), EncryptionError);
+  await assert.rejects(
+    decryptBackup(await encryptedBackup(data, phrase), { recovery }),
+    EncryptionError,
+  );
+  for (const i of [36, 48, 95, 96]) {
+    const tampered = bytes.slice();
+    tampered[i] ^= 1;
+    await assert.rejects(decryptBackup(new Blob([tampered]), { recovery }), EncryptionError);
+  }
+  bytes[54] ^= 1;
+  await assert.rejects(decryptBackup(new Blob([bytes]), phrase), EncryptionError);
 });
 
 test("key cannot be exported, authenticated context, envelope, tag, and revision resist substitution", async () => {

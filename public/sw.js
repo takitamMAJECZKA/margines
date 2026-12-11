@@ -8,7 +8,7 @@
  * - Hashed Next.js assets are cached forever, runtime responses briefly.
  */
 
-const VERSION = "margines-v5";
+const VERSION = "margines-v6";
 const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;

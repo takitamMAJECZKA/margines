@@ -12,13 +12,26 @@ a typy rekordów w [src/db/types.ts](../src/db/types.ts).
 | `sets` | Nazwane zestawy w obrębie jednego słownika. |
 | `setWords` | Relacja wiele do wielu z kluczem `setId:wordId`. Słowo i zestaw muszą należeć do jednego słownika. |
 | `reviews` | Jedno zdarzenie na odpowiedź. Identyfikator, słowo, słownik, czas w ms, tryb i wynik. Indeksy po słowie, słowniku i czasie. |
-| `lookups` | Lokalna pamięć wyszukiwań ważna 24 godziny. |
+| `lookups` | Lokalna pamięć wyszukiwań ważna 24 godziny. Na koncie także identyfikatory wyszukiwań są chronione przez HMAC. |
 | `meta` | Stan pierwszego uruchomienia, pomocnicze znaczniki i zaszyfrowany punkt odniesienia synchronizacji konta. |
 
 Słowo ma najwyżej 50 fragmentów `passages`. Każdy zawiera tytuł, lokalizację,
 cytat i znaczenie w kontekście. Lista lektur powstaje z tytułów w bieżącym
 słowniku. Lektury, ostatnie 30 słów i trudne słowa są widokami. Nie tworzą
 dodatkowych wpisów w `sets`.
+
+## Ochrona magazynu konta
+
+[Warstwa DBCore](../src/db/account-records.ts) szyfruje treść rekordów przed
+przekazaniem ich do IndexedDB, również podczas aktualizacji, importu i zapisu
+masowego. Odczyt uwierzytelnia rekord przed jego użyciem. Identyfikatory
+rekordów i część danych indeksowych pozostają dostępne do wyszukiwania.
+Wewnętrzne wpisy `meta` zawierają zaszyfrowane dokumenty, numery wersji,
+znaczniki i identyfikatory. Nie umieszczaj tam tekstu użytkownika.
+
+Przy pierwszym odblokowaniu starszej bazy konta aplikacja pobiera także
+lokalne, jeszcze niewysłane zmiany i przepisuje je w jednej transakcji.
+Po błędzie poprzednie rekordy pozostają w bazie. Baza gościa nie podlega tej migracji.
 
 ## Zapis i cofanie
 

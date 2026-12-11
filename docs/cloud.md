@@ -3,7 +3,8 @@
 Konta są opcjonalne. Rejestracja i logowanie używają tego samego kodu
 jednorazowego wysyłanego przez Supabase Auth. Aplikacja używa osobnej frazy
 do szyfrowania na urządzeniu. Operator poczty i administrator bazy nie mają
-mechanizmu odzyskiwania tej frazy. Zachowaj też niezależną kopię plikową.
+mechanizmu odzyskiwania tej frazy. Przy konfiguracji możesz wygenerować
+oddzielny klucz odzyskiwania. Zachowaj też niezależną kopię plikową.
 
 ## Przygotowanie bazy
 
@@ -20,6 +21,10 @@ Na istniejącej bazie porównaj historię i zastosuj tylko brakujące migracje.
 3. [`20261211224827`](../supabase/migrations/20261211224827_encrypted_vaults.sql)
    wyłącza dawne wyzwalacze kopiujące adresy e-mail i kończy zapis jawnych
    słowników. Tworzy prywatną tabelę, reguły RLS i dwie funkcje RPC.
+4. [`20261211231913`](../supabase/migrations/20261211231913_recovery_envelopes.sql)
+   dopuszcza nagłówek v2 z odzyskiwaniem. Starsze konta zachowują dane.
+   Funkcja zapisu odrzuca obniżenie formatu v2 do v1. Wdróż migrację przed
+   aktualizacją klienta.
 
 Poniższe polecenia dotyczą lokalnego stosu z Dockerem. CLI w wersji 3 domyślnie
 wybiera lokalną bazę. [Opis zmiany w CLI](https://supabase.com/changelog/supabase-cli-v3)
@@ -132,11 +137,30 @@ ich nie usuwa ani nie szyfruje w miejscu. Do tego czasu mają inny poziom ochron
   profilu. Po zablokowaniu lub wylogowaniu aplikacja usuwa robocze rekordy
   z tabel i zachowuje zaszyfrowany stan, również z oczekującymi zmianami.
   Po 15 minutach w tle aplikacja próbuje się zablokować. System może wstrzymać
-  kartę. Awaryjne lub zwykłe zamknięcie bez blokady może zostawić jawne dane.
-  Ustawienia interfejsu i identyfikatory pozostają lokalnie. Baza gościa jest
-  jawna. Używaj blokady systemowej i szyfrowania dysku.
+  kartę. Szyfrowanie poszczególnych rekordów następuje przed zapisem,
+  niezależnie od przycisku blokady. Nie da się w ten sposób zachować wpisów,
+  których użytkownik nie zapisał albo których transakcja jeszcze nie zakończyła.
+  Program nie gwarantuje usunięcia historycznych śladów wcześniejszych wersji
+  z dysku. Baza gościa jest jawna. Używaj blokady systemowej i szyfrowania dysku.
 
-## Format kryptograficzny v1
+## Odzyskiwanie bez frazy
+
+Wybierz **Utwórz klucz odzyskiwania** przy zakładaniu konta lub przy
+odblokowaniu starszego konta online. Podaj prawidłową frazę i zapisz
+wygenerowany klucz, zanim zatwierdzisz formularz. Poczekaj na udaną
+synchronizację. Drugie urządzenie ze starą kopią wymaga połączenia, aby
+pobrać pierwszą wersję z obsługą odzyskiwania. Następne odblokowania
+z tego urządzenia mogą działać bez sieci.
+
+Przy eksporcie kopii możesz wygenerować niezależny klucz tylko dla tego
+pliku. Starszą kopię v1 odtwórz przy użyciu znanej frazy, a następnie
+wyeksportuj ponownie z kluczem. W razie utraty frazy wybierz **Użyj klucza
+odzyskiwania**. Klucz umożliwia odczyt danych. Zachowaj go osobno w bezpiecznym
+miejscu. Do zalogowania na nowym urządzeniu nadal potrzebny jest e-mail.
+Jeżeli nie było wcześniej aktywnego klucza albo utracono obie metody dostępu,
+sam kod e-mail nie wystarczy do odzyskania treści.
+
+## Format kryptograficzny v1 i v2
 
 Hasło jest normalizowane do NFC i kodowane w UTF-8. Zalecana jest fraza
 z generatora aplikacji (32 losowe bajty) albo menedżera haseł. Krótka lub
@@ -148,13 +172,25 @@ przewidywalna fraza osłabia ochronę przed zgadywaniem offline.
 - [AES-256-GCM](https://csrc.nist.gov/pubs/sp/800/38/d/final) korzysta z nowego
   losowego IV 12 B dla każdego zapisu oraz znacznika 16 B. Każdy plik
   ma osobną sól. Dla synchronizacji sól jest stała dla danego konta.
-- Nagłówek 36 B zawiera kolejno ASCII `MRGN`, cztery bajty wersji, przeznaczenia
+- Nagłówek podstawowy 36 B zawiera kolejno ASCII `MRGN`, cztery bajty wersji, przeznaczenia
   (1 plik, 2 chmura, 3 lokalne zmiany), profilu KDF i algorytmu, następnie sól
-  i IV. Po nim występują szyfrogram i znacznik. Dane uwierzytelniane obejmują
+  i IV. W v2 kolejne 60 B zawiera osobny IV 12 B, zaszyfrowany klucz 32 B
+  i znacznik 16 B. Klucz odzyskiwania ma 32 losowe bajty i zapis `MGR2-`
+  z Base64URL bez dopełnienia. Szyfruje materiał klucza danych przez AES-256-GCM,
+  wiążąc go z solą i właścicielem albo trybem pliku. Serwer otrzymuje wyłącznie
+  zabezpieczoną postać klucza danych. Po nagłówku występują szyfrogram i
+  znacznik całego dokumentu. Dane uwierzytelniane obejmują
   pełny nagłówek. Dla chmury i zmian lokalnych dopisujemy UTF-8 wyniku
   `JSON.stringify([owner, revision])`. Właściciel składa się z hosta projektu
   oraz UUID po ukośniku. Zmiana hosta projektu wymaga eksportu i ponownego
   zaimportowania z pliku. Zachowaj ten sam host podczas aktualizacji.
+- Rekordy robocze korzystają z [XChaCha20-Poly1305](https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction)
+  z losowym nonce 24 B. Nazwa tabeli, właściciel oraz indeksy są
+  uwierzytelniane. [HKDF-SHA-256](https://www.rfc-editor.org/rfc/rfc5869.html)
+  wyprowadza odrębne klucze szyfrowania rekordów i HMAC-SHA-256 dla wyszukiwania
+  haseł. Jawne pozostają identyfikatory, relacje, wybrane czasy, rozmiary,
+  preferencje interfejsu i znaczniki synchronizacji. Ochrona nie obejmuje
+  pamięci odblokowanej karty ani usunięcia lub cofnięcia całej bazy przez system.
 - Zawartość plików i synchronizacji nie wymaga RSA ani wymiany klucza publicznego.
   Nie jest to gwarancja odporności całego systemu na komputery kwantowe.
   TLS, podpisy tokenów, dostarczenie kodu aplikacji i poczty zależą od platformy.

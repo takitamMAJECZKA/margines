@@ -66,6 +66,15 @@ test("upgrade legacy rows, enforce private RLS and compare-and-swap revisions un
     assert.equal(await save(1), null);
     assert.equal(await scalar("public.margines_read(false)->>'payload'"), null);
     assert.equal(await scalar("public.margines_read(true)->>'payload'"), payload);
+    const wrapped = Buffer.concat([
+      Buffer.from("4d52474e02020101", "hex"),
+      Buffer.alloc(112, 3),
+    ]).toString("base64");
+    assert.equal(await scalar("public.margines_read(false)->>'hasRecovery'"), "false");
+    assert.equal(await save(2, wrapped), 3);
+    assert.equal(await scalar("public.margines_read(false)->>'hasRecovery'"), "true");
+    assert.equal(await save(3, payload), null);
+    assert.equal(await save(3, wrapped), 4);
     await login(lin);
     assert.equal(await scalar("public.margines_read(true)"), null);
     assert.equal(await scalar("(select count(*)::int from private.margines_vaults)"), 0);

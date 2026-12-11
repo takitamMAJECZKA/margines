@@ -5,6 +5,7 @@ import {
   validateBackup,
   type Backup,
 } from "./backup";
+import type { Credential } from "@/lib/crypto/recovery";
 import { OVERHEAD, isEncrypted, seal, unseal, unlockKey } from "@/lib/crypto/envelope";
 
 const fileContext = { purpose: "file" } as const;
@@ -22,7 +23,7 @@ export function decodeCollection(bytes: Uint8Array, allowEmpty = false) {
   }
 }
 
-export async function encryptedBackup(data: Backup, passphrase: string) {
+export async function encryptedBackup(data: Backup, passphrase: Credential) {
   const bytes = new TextEncoder().encode(JSON.stringify(validateBackup(data)));
   if (bytes.length > MAX_BACKUP_SIZE) throw new BackupError("Kopia przekracza limit 32 MB.");
   try {
@@ -42,10 +43,15 @@ export async function inspectFile(file: Blob) {
   return isEncrypted(signature) ? null : readBackup(file);
 }
 
-export async function decryptBackup(file: Blob, passphrase: string) {
+export async function decryptBackup(file: Blob, passphrase: Credential) {
   if (file.size > MAX_BACKUP_SIZE + OVERHEAD)
     throw new BackupError("Plik przekracza limit 32 MB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const key = await unlockKey(passphrase, fileContext, bytes);
-  return decodeCollection(await unseal(bytes, key, fileContext));
+  const plaintext = await unseal(bytes, key, fileContext);
+  if (plaintext.byteLength > MAX_BACKUP_SIZE) {
+    plaintext.fill(0);
+    throw new BackupError("Kopia przekracza limit 32 MB.");
+  }
+  return decodeCollection(plaintext);
 }

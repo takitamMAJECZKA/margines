@@ -79,27 +79,35 @@ Wpisz adres e-mail i jednorazowy kod. Przy pierwszym logowaniu wybierz osobną
 frazę szyfrującą. Zapisz ją w menedżerze haseł. Na nowym urządzeniu po
 zalogowaniu podaj tę samą frazę. Kod z poczty nie odszyfruje słownika.
 
+Wybierz **Utwórz klucz odzyskiwania**, jeśli chcesz mieć drugi sposób
+odblokowania danych. Zapisz klucz poza urządzeniem, oddzielnie od frazy.
+Dla istniejącego konta bez klucza możesz to zrobić podczas odblokowania
+online, gdy jeszcze znasz frazę. Przy kolejnym logowaniu przycisk **Użyj
+klucza odzyskiwania** pozwoli otworzyć słownik bez frazy.
+
 - Możesz skopiować dane gościa do nowego konta, zaznaczając pole przy konfiguracji.
   Oryginał zostaje w lokalnej bazie gościa.
 - Zmiany synchronizują się po edycji i po powrocie sieci. Stan, ręczną
   synchronizację i wybór wersji przy konflikcie znajdziesz w **Ustawieniach**.
 - Na zaufanym urządzeniu możesz kontynuować naukę offline. Otwieraj jedno
   konto w jednej karcie. Przed zamknięciem użyj **Zablokuj** lub **Wyloguj**.
-  Odblokowana baza robocza jest jawna. Po awaryjnym zamknięciu może pozostać
-  w pamięci przeglądarki. Dane gościa pozostają jawne.
+  Dane konta są szyfrowane przy każdym zapisie do IndexedDB. Po nagłym
+  zamknięciu karty zapisane zmiany offline pozostają zaszyfrowane.
+  Dane gościa, w tym oryginał po skopiowaniu do konta, pozostają jawne.
 - Kolekcja w chmurze ma limit 3 MiB przed szyfrowaniem. Szczegóły konfiguracji
   i ochrony danych opisuje [przewodnik Supabase](docs/cloud.md).
 
 ## Kopia i odtwarzanie
 
 W **Ustawieniach** wybierz **Pobierz kopię**, podaj osobną frazę pliku
-i zachowaj ją poza urządzeniem. Aplikacja tworzy zaszyfrowany plik
+i zachowaj ją poza urządzeniem. Możesz wygenerować osobny klucz odzyskiwania
+dla tego pliku. Klucz konta nie otworzy kopii. Aplikacja tworzy zaszyfrowany plik
 `.margines` także bez konta i internetu. Zawiera słowniki, słowa, zestawy,
 przypisania, fragmenty, historię nauki, wybrany słownik i preferencje.
 Pomija dane logowania oraz pamięć podręczną wyszukiwań.
 
 Wybierz **Mam kopię zapasową** na ekranie startowym lub **Przywróć z pliku**
-w ustawieniach. Podaj frazę pliku. Starszy JSON w formacie Margines v1
+w ustawieniach. Podaj frazę pliku lub jego klucz odzyskiwania. Starszy JSON w formacie Margines v1
 można odczytać bez frazy. Sprawdź podsumowanie i w razie potrzeby pobierz
 obecne dane. **Zastąp dane** zastępuje całą otwartą kolekcję.
 Po synchronizacji zmiana obejmie także pozostałe urządzenia tego konta.

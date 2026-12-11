@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 export const CLOUD_LIMIT = 3 * 1024 * 1024;
-export const ENCODED_LIMIT = 4 * Math.ceil((CLOUD_LIMIT + 52) / 3);
+export const ENCODED_LIMIT = 4 * Math.ceil((CLOUD_LIMIT + 112) / 3);
 export const vaultRecord = z.strictObject({
   revision: z.int().positive().max(2147483647),
+  hasRecovery: z.boolean().optional(),
   payload: z.string().min(72).max(ENCODED_LIMIT).nullable(),
   updatedAt: z.string().max(64),
 });

@@ -49,7 +49,9 @@ const server = createServer(async (req, res) => {
     if ((vault?.revision ?? 0) !== input.expected_revision) return send(null);
     const bytes = Buffer.from(input.payload, "base64");
     if (
-      bytes.subarray(0, 8).toString("hex") !== "4d52474e01020101" ||
+      !["4d52474e01020101", "4d52474e02020101"].includes(
+        bytes.subarray(0, 8).toString("hex"),
+      ) ||
       bytes.includes("dictionaries")
     )
       return send({}, 400);
@@ -57,6 +59,7 @@ const server = createServer(async (req, res) => {
       revision: input.expected_revision + 1,
       updatedAt: new Date().toISOString(),
       payload: input.payload,
+      hasRecovery: bytes[4] === 2,
     };
     return send(vault.revision);
   }

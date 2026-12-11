@@ -52,6 +52,9 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Pobierz kopię" }).click();
   const phrase = "test konik łódź cztery doliny";
+  await page.getByRole("button", { name: "Utwórz klucz odzyskiwania" }).click();
+  const recovery = await page.getByLabel("Nowy klucz odzyskiwania").inputValue();
+  await page.getByLabel(/Klucz jest zapisany/).check();
   await page.getByLabel("Fraza szyfrująca").fill(phrase);
   await page.getByLabel("Powtórz frazę").fill(phrase);
   await page.getByRole("button", { name: "Zaszyfruj i pobierz" }).click();
@@ -85,7 +88,9 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
     await decrypt(phrase);
     await restored.getByRole("button", { name: "Anuluj" }).click();
     await input.setInputFiles(file);
-    await decrypt(phrase);
+    await restored.getByRole("button", { name: "Użyj klucza odzyskiwania" }).click();
+    await restored.getByLabel("Klucz odzyskiwania", { exact: true }).fill(recovery);
+    await restored.getByRole("button", { name: "Odszyfruj" }).click();
     await restored.getByRole("button", { name: "Zastąp dane" }).click();
     await expect(restored.getByText(/Przywrócono 1 słowo/)).toBeVisible();
     await restored.goto("/stats");

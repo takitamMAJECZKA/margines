@@ -1,3 +1,4 @@
+import type { Credential } from "@/lib/crypto/recovery";
 import { protectRecords } from "./account-records";
 import { MarginesDatabase } from "./index";
 import {
@@ -12,7 +13,14 @@ import { decodeCollection } from "./encrypted-backup";
 import { CloudError, transport } from "@/lib/cloud/client";
 import { mergeCollections, sameCollection, SyncConflict } from "@/lib/cloud/merge";
 import { CLOUD_LIMIT, vaultRecord, type VaultRecord } from "@/lib/cloud/protocol";
-import { seal, unseal, unlockKey, type VaultKey } from "@/lib/crypto/envelope";
+import {
+  seal,
+  unseal,
+  unlockKey,
+  hasRecoveryHeader,
+  parseHeader,
+  type VaultKey,
+} from "@/lib/crypto/envelope";
 import {
   readUserPreferences,
   replaceUserPreferences,
@@ -108,7 +116,7 @@ function recordCheckpoint(store: MarginesDatabase, row: RecordWithPayload) {
 
 export async function openAccount(options: {
   owner: string;
-  passphrase: string;
+  passphrase: Credential;
   initial?: Backup;
   offline?: boolean;
   api?: Transport;
@@ -126,11 +134,24 @@ export async function openAccount(options: {
     if (!cached && offline) throw new CloudError(0);
     if (cached && initial) throw new CloudError(409);
     const row = cached ?? (initial ? null : withPayload(await api.read(owner, true)));
+    const enroll = typeof passphrase !== "string" && "enroll" in passphrase;
+    const recovery = typeof passphrase !== "string" && "recovery" in passphrase;
+    if (enroll && offline) throw new CloudError(0);
+    // Another device may already have enabled recovery while this one was offline.
+    // Keep the older local checkpoint as the merge base for any pending edits.
+    const source =
+      recovery && cached && !offline && !hasRecoveryHeader(decode(cached.payload))
+        ? withPayload(await api.read(owner, true))
+        : row;
     const key = await unlockKey(
       passphrase,
-      context(owner, row?.revision ?? 1),
-      row ? decode(row.payload) : undefined,
+      context(owner, source?.revision ?? 1),
+      source ? decode(source.payload) : undefined,
     );
+    if (source && source !== row) {
+      if (source.revision < row!.revision) throw new CloudError(409);
+      await decrypt(source, owner, key);
+    }
     let checkpoint: Checkpoint;
     if (row) checkpoint = await decrypt(row, owner, key);
     else if (initial)
@@ -171,6 +192,12 @@ export async function openAccount(options: {
         await recordCheckpoint(store, checkpoint.row);
       });
       replaceUserPreferences(current.preferences, store.name);
+    }
+    if (enroll && row) {
+      // Authenticate the previous snapshot before publishing a wrapper. CAS prevents
+      // replacing an unobserved edit or a concurrent enrollment on another device.
+      checkpoint = await publish(api, owner, key, row.revision, checkpoint.data);
+      await recordCheckpoint(store, checkpoint.row);
     }
     return new SyncSession(store, owner, key, checkpoint, api, release);
   } catch (error) {
@@ -261,6 +288,13 @@ export class SyncSession {
         const row = withPayload(await this.api.read(this.owner, true));
         if (row.revision < head.revision) throw new CloudError(409);
         remote = await decrypt(row, this.owner, this.key);
+        // Only propagate a wrapper that was authenticated as part of this snapshot.
+        const { wrapped } = parseHeader(
+          decode(row.payload),
+          context(this.owner, row.revision),
+        );
+        if (wrapped) this.key.wrapped = wrapped;
+        else if (this.key.wrapped) throw new CloudError(409);
       }
       let next: Backup;
       if (

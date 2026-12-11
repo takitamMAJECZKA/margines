@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
+import { newRecoveryKey, type Credential } from "@/lib/crypto/recovery";
 import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,14 +9,18 @@ import { MIN_PASSPHRASE, MAX_PASSPHRASE } from "@/lib/crypto/envelope";
 
 export function PassphraseForm({
   create,
+  canEnroll = create,
+  canRecover = !create,
   busy,
   onSubmit,
   submitLabel,
   children,
 }: {
   create: boolean;
+  canEnroll?: boolean;
+  canRecover?: boolean;
   busy: boolean;
-  onSubmit: (passphrase: string) => void;
+  onSubmit: (passphrase: Credential) => void;
   submitLabel: string;
   children?: ReactNode;
 }) {
@@ -23,6 +28,8 @@ export function PassphraseForm({
   const first = useRef<HTMLInputElement>(null);
   const second = useRef<HTMLInputElement>(null);
   const [mismatch, setMismatch] = useState(false);
+  const [recover, setRecover] = useState(false);
+  const [code, setCode] = useState("");
   const [visible, setVisible] = useState(false);
   return (
     <form
@@ -39,17 +46,18 @@ export function PassphraseForm({
         setMismatch(false);
         setVisible(false);
         event.currentTarget.reset();
-        onSubmit(phrase);
+        onSubmit(recover ? { recovery: phrase } : code ? { phrase, enroll: code } : phrase);
       }}
     >
       {create && (
         <p className="text-sm leading-relaxed text-muted-foreground">
           Użyj co najmniej 16 znaków. Wybierz kilka losowych słów lub użyj menedżera haseł.
-          Zachowaj frazę w bezpiecznym miejscu. Nie możemy jej odzyskać.
+          Zachowaj frazę w bezpiecznym miejscu. Możesz też utworzyć osobny klucz na wypadek jej
+          utraty.
         </p>
       )}
       <label className="grid gap-1 text-sm font-medium" htmlFor={id}>
-        Fraza szyfrująca
+        {recover ? "Klucz odzyskiwania" : "Fraza szyfrująca"}
         <Input
           ref={first}
           id={id}
@@ -57,7 +65,7 @@ export function PassphraseForm({
           spellCheck={false}
           autoCapitalize="none"
           autoCorrect="off"
-          autoComplete={create ? "new-password" : "current-password"}
+          autoComplete={recover ? "off" : create ? "new-password" : "current-password"}
           required
           minLength={MIN_PASSPHRASE}
           maxLength={MAX_PASSPHRASE}
@@ -108,6 +116,67 @@ export function PassphraseForm({
             aria-invalid={mismatch}
           />
         </label>
+      )}
+      {canRecover && !code && !create && (
+        <button
+          type="button"
+          className="justify-self-start py-1 text-sm font-medium text-primary underline underline-offset-4"
+          disabled={busy}
+          onClick={() => {
+            first.current!.value = "";
+            setVisible(false);
+            setRecover(!recover);
+            first.current!.focus();
+          }}
+        >
+          {recover ? "Użyj frazy szyfrującej" : "Użyj klucza odzyskiwania"}
+        </button>
+      )}
+      {canEnroll && !recover && (
+        <div className="grid gap-2 rounded-xl border p-3 text-sm">
+          {code ? (
+            <>
+              <p>
+                Przechowuj klucz osobno, np. w menedżerze haseł. Otwiera dane zamiast frazy.
+                Nie wysyłaj go nikomu.
+              </p>
+              <label className="grid gap-1 font-medium">
+                Nowy klucz odzyskiwania
+                <textarea
+                  className="w-full resize-none break-all rounded-lg border bg-background p-2 font-mono text-sm"
+                  readOnly
+                  autoComplete="off"
+                  spellCheck={false}
+                  rows={3}
+                  value={code}
+                  onFocus={(event) => event.target.select()}
+                />
+              </label>
+              <label className="flex items-start gap-2">
+                <input
+                  className="mt-1 accent-primary"
+                  required
+                  type="checkbox"
+                  disabled={busy}
+                />
+                Klucz jest zapisany w bezpiecznym miejscu
+              </label>
+            </>
+          ) : (
+            <p className="text-muted-foreground">
+              Opcjonalny klucz pozwoli otworzyć dane po utracie frazy. Jego treść zobaczysz
+              tylko teraz.
+            </p>
+          )}
+          <button
+            type="button"
+            className="justify-self-start py-1 font-medium text-primary underline underline-offset-4"
+            disabled={busy}
+            onClick={() => setCode(code ? "" : newRecoveryKey())}
+          >
+            {code ? "Kontynuuj bez klucza" : "Utwórz klucz odzyskiwania"}
+          </button>
+        </div>
       )}
       {mismatch && (
         <p role="alert" className="text-sm text-destructive">

@@ -45,6 +45,10 @@ test("OTP, opt-in guest copy, two devices, offline edits, logout and guest isola
     const copy = page.getByLabel(/Skopiuj moje lokalne/);
     await expect(copy).not.toBeChecked();
     await copy.check();
+    await page.getByRole("button", { name: "Utwórz klucz odzyskiwania" }).click();
+    const recovery = await page.getByLabel("Nowy klucz odzyskiwania").inputValue();
+    expect(recovery).toMatch(/^MGR2-/);
+    await page.getByLabel(/Klucz jest zapisany/).check();
     await page.getByLabel("Fraza szyfrująca").fill(pass);
     await page.getByLabel("Powtórz frazę").fill(pass);
     await page.getByRole("button", { name: "Utwórz zaszyfrowany słownik" }).click();
@@ -52,7 +56,9 @@ test("OTP, opt-in guest copy, two devices, offline edits, logout and guest isola
     await login(second);
     await unlock(second, pass + "x");
     await expect(second.getByText(/Błędna fraza/)).toBeVisible();
-    await unlock(second);
+    await second.getByRole("button", { name: "Użyj klucza odzyskiwania" }).click();
+    await second.getByLabel("Klucz odzyskiwania", { exact: true }).fill(recovery);
+    await second.getByRole("button", { name: "Odblokuj", exact: true }).click();
     await expect(second.getByRole("button", { name: "Nowy zestaw" })).toBeVisible();
     await second.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -133,7 +139,7 @@ test("OTP, opt-in guest copy, two devices, offline edits, logout and guest isola
     expect(
       (await page.context().cookies()).filter((c) => c.name.startsWith("margines-dev")),
     ).toHaveLength(0);
-    for (const secret of [pass, "Czerwone maki", "dictionaries"])
+    for (const secret of [pass, recovery, "Czerwone maki", "dictionaries"])
       expect(apiBodies.join("")).not.toContain(secret);
     expect(errors).toEqual([]);
   } finally {

@@ -6,7 +6,8 @@ import { Download, FileCheck2, Upload } from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 
-import { EncryptionError } from "@/lib/crypto/envelope";
+import type { Credential } from "@/lib/crypto/recovery";
+import { EncryptionError, hasRecoveryHeader } from "@/lib/crypto/envelope";
 import { decryptBackup, encryptedBackup, inspectFile } from "@/db/encrypted-backup";
 import { useCloud } from "@/components/auth/cloud-provider";
 import { PassphraseForm } from "@/components/auth/passphrase-form";
@@ -36,6 +37,7 @@ export function BackupPanel() {
   const { setTheme } = useTheme();
   const [backup, setBackup] = useState<Backup | null>(null);
   const [prompt, setPrompt] = useState<"download" | File | null>(null);
+  const [canRecover, setCanRecover] = useState(false);
   const [legacy, setLegacy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +65,7 @@ export function BackupPanel() {
     setPrompt("download");
   }
 
-  function submit(passphrase: string) {
+  function submit(passphrase: Credential) {
     if (prompt instanceof File) {
       void perform(async () => {
         setBackup(await decryptBackup(prompt, passphrase));
@@ -137,7 +139,12 @@ export function BackupPanel() {
                 const parsed = await inspectFile(file);
                 setLegacy(!!parsed);
                 if (parsed) setBackup(parsed);
-                else setPrompt(file);
+                else {
+                  setCanRecover(
+                    hasRecoveryHeader(new Uint8Array(await file.slice(0, 5).arrayBuffer())),
+                  );
+                  setPrompt(file);
+                }
               }, "Nie udało się odczytać pliku.");
           }}
         />
@@ -179,6 +186,7 @@ export function BackupPanel() {
             )}
             <PassphraseForm
               create={prompt === "download"}
+              canRecover={prompt !== "download" && canRecover}
               busy={busy}
               onSubmit={submit}
               submitLabel={prompt === "download" ? "Zaszyfruj i pobierz" : "Odszyfruj"}

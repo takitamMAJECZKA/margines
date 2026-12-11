@@ -6,6 +6,7 @@ import { CHECKPOINT, makeBackup, replaceCollection, PRIVATE_RECORDS } from "@/db
 import { openAccount } from "@/db/sync";
 import { DEFAULT_USER_PREFERENCES } from "@/lib/user-preferences";
 import type { VaultRecord } from "@/lib/cloud/protocol";
+import { newRecoveryKey } from "@/lib/crypto/recovery";
 import { EncryptionError } from "@/lib/crypto/envelope";
 
 async function start() {
@@ -85,6 +86,33 @@ test("unlocked stores only persist sealed rows, including indexes, changes and l
   await assert.rejects(recovered.store.words.get(word.id), EncryptionError);
   raw.close();
   await recovered.store.delete();
+});
+
+test("upgrade v1 with a verified passphrase while preserving unsynced edits and recovery on later revisions", async () => {
+  const { options, session, word } = await start();
+  await session.store.words.update(word.id, { translation: "pending" });
+  await session.lock();
+  const recovery = newRecoveryKey();
+  await assert.rejects(
+    openAccount({
+      ...options,
+      passphrase: { phrase: options.passphrase + "!", enroll: recovery },
+    }),
+    EncryptionError,
+  );
+  assert.equal((await options.api.read())?.revision, 1);
+  const enrolled = await openAccount({
+    ...options,
+    passphrase: { phrase: options.passphrase, enroll: recovery },
+  });
+  assert.equal(enrolled.revision, 2);
+  assert.equal((await enrolled.store.words.get(word.id))?.translation, "pending");
+  await enrolled.synchronize();
+  assert.equal(enrolled.revision, 3);
+  await enrolled.lock();
+  const restored = await openAccount({ ...options, passphrase: { recovery }, offline: true });
+  assert.equal((await restored.store.words.get(word.id))?.translation, "pending");
+  await restored.store.delete();
 });
 
 test("plaintext records left by the old client migrate without losing unsynced edits", async () => {

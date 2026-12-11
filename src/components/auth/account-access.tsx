@@ -11,6 +11,7 @@ import { DEFAULT_USER_PREFERENCES, readUserPreferences } from "@/lib/user-prefer
 import { cloud, CloudError, currentAccount } from "@/lib/cloud/client";
 import type { AccountInfo } from "@/lib/cloud/protocol";
 import { EncryptionError } from "@/lib/crypto/envelope";
+import type { Credential } from "@/lib/crypto/recovery";
 import { PassphraseForm } from "./passphrase-form";
 
 export const ACTIVE_OWNER = "margines:active-owner";
@@ -111,7 +112,7 @@ export function AccountAccess({
     }
   }
   const create = step === "key" && !!account && !account.vault;
-  function submit(passphrase: string) {
+  function submit(passphrase: Credential) {
     void run(async () => {
       const owner = step === "offline" ? remembered : account?.owner;
       if (!owner) return;
@@ -278,6 +279,8 @@ export function AccountAccess({
             </p>
             <PassphraseForm
               create={create}
+              canEnroll={create || (step === "key" && account?.vault?.hasRecovery === false)}
+              canRecover={step === "offline" || !!account?.vault?.hasRecovery}
               busy={busy}
               onSubmit={submit}
               submitLabel={create ? "Utwórz zaszyfrowany słownik" : "Odblokuj"}
