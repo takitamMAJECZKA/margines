@@ -31,7 +31,7 @@ const membership = z.strictObject({
 });
 const review = z.strictObject({
   id, wordId: id, dictionaryId: id, reviewedAt: time, known: z.boolean(),
-  mode: z.enum(["standard", "daily", "quiz"]),
+  mode: z.enum(["standard", "daily", "quiz", "writing", "listening"]),
 });
 const backupSchema = z.strictObject({
   format: z.literal("margines"), version: z.literal(1), exportedAt: time,

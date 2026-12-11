@@ -36,7 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { listDictionaries } from "@/db/dictionaries";
 import { listSets, listWordsForSet } from "@/db/sets";
-import type { WordSet } from "@/db/types";
+import type { Word, WordSet } from "@/db/types";
 import {
   recordReview,
   restoreWordProgress,
@@ -69,7 +69,9 @@ import {
 } from "@/lib/user-preferences";
 import { cn, pluralizePolish, wordCountLabel } from "@/lib/utils";
 
-import { studyReducer } from "./session-reducer";
+import { NativeSelect } from "@/components/ui/select-native";
+import { SpellingPractice, type Exercise } from "./spelling-practice";
+import { shuffleWords, studyReducer } from "./session-reducer";
 import { SwipeableCard } from "./swipeable-card";
 
 type StudyMode = "standard" | "daily" | "quiz";
@@ -169,6 +171,8 @@ function StudyScreenContent({
   const studyWords =
     words && mode === "daily" ? dailyReviewWords(words, now) : (words ?? []);
 
+  const [exercise, setExercise] = useState<Exercise>("standard");
+  const [practiceDeck, setPracticeDeck] = useState<Word[] | null>(null);
   const [session, dispatch] = useReducer(studyReducer, null);
   const isStudying = Boolean(session && !session.finished);
   const {
@@ -198,6 +202,10 @@ function StudyScreenContent({
 
   function startSession() {
     if (studyWords.length === 0) return;
+    if (exercise !== "standard") {
+      setPracticeDeck(shuffleWords(studyWords));
+      return;
+    }
     previousProgressRef.current = [];
     dispatch({
       type: "start",
@@ -381,7 +389,12 @@ function StudyScreenContent({
     return <StudyScreenFallback />;
   }
 
-  if (!session && words.length === 0 && scopeId === DIFFICULT_SET_ID) {
+  if (practiceDeck && exercise !== "standard") {
+    return <SpellingPractice initialWords={practiceDeck} dictionary={selected}
+      exercise={exercise} onExit={() => setPracticeDeck(null)} />;
+  }
+
+  if (!session && mode !== "quiz" && words.length === 0 && scopeId === DIFFICULT_SET_ID) {
     return (
       <div className="flex min-h-dvh flex-col">
         <StudyHeader />
@@ -390,7 +403,7 @@ function StudyScreenContent({
     );
   }
 
-  if (words.length === 0) {
+  if (!session && words.length === 0 && mode !== "quiz") {
     return (
       <div className="flex min-h-dvh flex-col">
         <StudyHeader />
@@ -460,10 +473,20 @@ function StudyScreenContent({
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
             {mode === "daily"
               ? "Powtarzaj słowa, którym nadszedł termin. Każde pojawi się raz; ocena zmieni wynik znajomości."
-              : "Na przodzie widzisz polskie tłumaczenie. Odsłoń słowo w języku obcym, oceń, czy je znasz, a trudne fiszki wrócą w tej sesji jeszcze raz."}
+              : "Wybierz fiszki, wpisywanie słów z pamięci albo dyktando. W tych ćwiczeniach gwiazdki pozostają bez zmian."}
           </p>
 
           <div className="mt-8 rounded-3xl border border-border bg-card p-5 shadow-card">
+            {mode === "standard" && (
+              <div className="mb-5 grid gap-2">
+                <label htmlFor="exercise" className="text-sm font-medium">Sposób nauki</label>
+                <NativeSelect id="exercise" value={exercise} onChange={(event) => setExercise(event.target.value as Exercise)}>
+                  <option value="standard">Fiszki</option>
+                  <option value="writing">Pisanie z pamięci</option>
+                  <option value="listening" disabled={!speechSupported}>Dyktando ze słuchu</option>
+                </NativeSelect>
+              </div>
+            )}
             <StudyScopeSelector
               sets={sets ?? []}
               value={scopedSet?.id ?? ""}
@@ -514,11 +537,13 @@ function StudyScreenContent({
                   W codziennej powtórce błędna odpowiedź odejmuje punkt, poprawna dodaje punkt.
                 </>
               ) : (
+                exercise === "writing" ? "Przeczytaj znaczenie i wpisz słowo. Po sesji możesz powtórzyć same błędy." :
+                exercise === "listening" ? "Posłuchaj wymowy i zapisz słowo. Jeśli nie słyszysz głosu, skorzystaj z podpowiedzi." :
                 "Front pokazuje polskie tłumaczenie. Przesuń fiszkę w lewo, jeśli nie znasz słowa, albo w prawo, jeśli je znasz — bez odwracania karty."
               )}
             </div>
 
-            <button
+            {exercise === "standard" && <button
               type="button"
               role="switch"
               aria-checked={showExamples}
@@ -559,7 +584,7 @@ function StudyScreenContent({
                   )}
                 />
               </span>
-            </button>
+            </button>}
           </div>
 
           {mode === "daily" && studyWords.length === 0 ? (
@@ -578,7 +603,7 @@ function StudyScreenContent({
             {mode === "daily" ? "Rozpocznij codzienną powtórkę" : "Rozpocznij sesję"}
           </Button>
 
-          <div className="mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground">
+          {exercise === "standard" && <div className="mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground">
             <span className="hidden items-center gap-1 sm:flex">
               <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[10px]">
                 Spacja
@@ -610,7 +635,7 @@ function StudyScreenContent({
             <Link href="/" className="underline decoration-border underline-offset-4 hover:text-foreground">
               Wróć do słownika
             </Link>
-          </div>
+          </div>}
         </main>
       ) : session.finished ? (
         <StudySummary

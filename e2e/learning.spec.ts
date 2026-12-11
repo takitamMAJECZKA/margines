@@ -54,6 +54,27 @@ test("save, review, undo, download and restore offline in a fresh browser", asyn
     await restored.goto("/");
     await expect(restored.getByRole("heading", { name: "dog" })).toBeVisible();
     await expect(restored.getByText("Wszystko powtórzone")).toBeVisible();
+    await restored.goto("/study");
+    const format = restored.getByLabel("Sposób nauki");
+    await format.selectOption("writing");
+    await restored.getByRole("button", { name: "Rozpocznij sesję" }).click();
+    await restored.getByLabel(/Odpowiedź po/).fill("cat");
+    await restored.getByRole("button", { name: "Sprawdź" }).click();
+    await expect(restored.getByText("Poprawna odpowiedź")).toBeVisible();
+    await restored.getByRole("button", { name: "Podsumowanie" }).click();
+    await restored.getByRole("button", { name: "Powtórz 1 słowo" }).click();
+    await restored.getByLabel(/Odpowiedź po/).fill("DOG");
+    await restored.getByRole("button", { name: "Sprawdź" }).click();
+    await expect(restored.getByText("Dobrze!")).toBeVisible();
+    await restored.getByRole("button", { name: "Zmień tryb nauki" }).click();
+    await format.selectOption("listening");
+    await restored.getByRole("button", { name: "Rozpocznij sesję" }).click();
+    await expect(restored.getByRole("button", { name: "Posłuchaj" })).toBeVisible();
+    await restored.getByRole("button", { name: "Pokaż znaczenie" }).click();
+    await expect(restored.getByText("pies", { exact: true })).toBeVisible();
+    await restored.getByLabel(/Odpowiedź po/).fill("dog");
+    await restored.getByRole("button", { name: "Sprawdź" }).click();
+    await expect(restored.getByText("Dobrze!")).toBeVisible();
     expect(await restored.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     expect(errors).toEqual([]);
   } finally {

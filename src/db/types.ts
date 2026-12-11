@@ -43,7 +43,7 @@ export interface Word {
   updatedAt: number;
 }
 
-export type ReviewMode = "daily" | "standard" | "quiz";
+export type ReviewMode = "daily" | "standard" | "quiz" | "writing" | "listening";
 
 export interface Review {
   id: string;
