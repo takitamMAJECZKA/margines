@@ -6,15 +6,13 @@ import { Download, FileCheck2, Upload } from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 
+import type { Credential } from "@/lib/crypto/recovery";
+import { EncryptionError, hasRecoveryHeader } from "@/lib/crypto/envelope";
+import { decryptBackup, encryptedBackup, inspectFile } from "@/db/encrypted-backup";
+import { useCloud } from "@/components/auth/cloud-provider";
+import { PassphraseForm } from "@/components/auth/passphrase-form";
 import { db } from "@/db";
-import {
-  BackupError,
-  backupBlob,
-  makeBackup,
-  readBackup,
-  restoreBackup,
-  type Backup,
-} from "@/db/backup";
+import { BackupError, makeBackup, restoreBackup, type Backup } from "@/db/backup";
 import {
   persistSelectedDictionaryId,
   readSelectedDictionaryId,
@@ -34,9 +32,13 @@ import {
 import { Button } from "@/components/ui/button";
 
 export function BackupPanel() {
+  const account = useCloud();
   const fileInput = useRef<HTMLInputElement>(null);
   const { setTheme } = useTheme();
   const [backup, setBackup] = useState<Backup | null>(null);
+  const [prompt, setPrompt] = useState<"download" | File | null>(null);
+  const [canRecover, setCanRecover] = useState(false);
+  const [legacy, setLegacy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const count = useLiveQuery(() => db.words.count(), []);
@@ -48,22 +50,39 @@ export function BackupPanel() {
     try {
       await task();
     } catch (cause) {
-      setError(cause instanceof BackupError ? cause.message : fallback);
+      setError(
+        cause instanceof BackupError || cause instanceof EncryptionError
+          ? cause.message
+          : fallback,
+      );
     } finally {
       setBusy(false);
     }
   }
 
   function download() {
+    setError("");
+    setPrompt("download");
+  }
+
+  function submit(passphrase: Credential) {
+    if (prompt instanceof File) {
+      void perform(async () => {
+        setBackup(await decryptBackup(prompt, passphrase));
+        setPrompt(null);
+      }, "Nie udało się odszyfrować pliku.");
+      return;
+    }
     void perform(async () => {
       const data = await makeBackup(readUserPreferences(), readSelectedDictionaryId());
-      const url = URL.createObjectURL(backupBlob(data));
+      const url = URL.createObjectURL(await encryptedBackup(data, passphrase));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `margines-${new Date(data.exportedAt).toISOString().slice(0, 19).replaceAll(":", "-")}.json`;
+      link.download = `margines-${new Date(data.exportedAt).toISOString().slice(0, 19).replaceAll(":", "-")}.margines`;
       document.body.append(link);
       link.click();
       link.remove();
+      setPrompt(null);
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }, "Nie udało się przygotować kopii.");
   }
@@ -111,41 +130,80 @@ export function BackupPanel() {
           hidden
           aria-label="Plik kopii"
           type="file"
-          accept=".json,application/json"
+          accept=".margines,.json,application/json,application/octet-stream"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
             if (file)
-              void perform(
-                async () => setBackup(await readBackup(file)),
-                "Nie udało się odczytać pliku.",
-              );
+              void perform(async () => {
+                const parsed = await inspectFile(file);
+                setLegacy(!!parsed);
+                if (parsed) setBackup(parsed);
+                else {
+                  setCanRecover(
+                    hasRecoveryHeader(new Uint8Array(await file.slice(0, 5).arrayBuffer())),
+                  );
+                  setPrompt(file);
+                }
+              }, "Nie udało się odczytać pliku.");
           }}
         />
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-        Plik JSON do 32 MB. Kopia nie jest szyfrowana. Przechowuj ją w bezpiecznym miejscu.
+        Szyfrowany plik .margines do 32 MB. Możesz również odtworzyć starszą kopię JSON.
       </p>
-      {error && !backup && (
+      {error && !backup && !prompt && (
         <p role="alert" className="mt-3 text-sm text-destructive">
           {error}
         </p>
       )}
       <AlertDialog
-        open={!!backup}
+        open={!!backup || !!prompt}
         onOpenChange={(open) => {
           if (!open && !busy) {
-            setBackup(null);
+            if (prompt) setPrompt(null);
+            else setBackup(null);
             setError("");
           }
         }}
       >
-        {backup && (
+        {prompt && (
+          <AlertDialogContent className="max-h-[94dvh] overflow-y-auto">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {prompt === "download" ? "Zaszyfruj kopię" : "Otwórz kopię"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {prompt === "download"
+                  ? "Wybierz osobną frazę dla tego pliku. Zaszyfrujemy go na tym urządzeniu."
+                  : "Podaj frazę użytą przy zapisywaniu tego pliku."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <PassphraseForm
+              create={prompt === "download"}
+              canRecover={prompt !== "download" && canRecover}
+              busy={busy}
+              onSubmit={submit}
+              submitLabel={prompt === "download" ? "Zaszyfruj i pobierz" : "Odszyfruj"}
+            >
+              <AlertDialogCancel type="button" disabled={busy}>
+                Anuluj
+              </AlertDialogCancel>
+            </PassphraseForm>
+          </AlertDialogContent>
+        )}
+        {backup && !prompt && (
           <AlertDialogContent className="max-h-[94dvh] overflow-y-auto">
             <AlertDialogHeader>
               <FileCheck2 className="mb-1 size-6 text-primary" aria-hidden="true" />
               <AlertDialogTitle>Przywrócić kopię?</AlertDialogTitle>
               <AlertDialogDescription>
+                {legacy && "Starszy plik JSON bez szyfrowania. "}
                 Zapisano{" "}
                 {new Date(backup.exportedAt).toLocaleString("pl-PL", {
                   dateStyle: "long",
@@ -169,6 +227,8 @@ export function BackupPanel() {
                 {count != null ? ` (${wordCountLabel(count)})` : ""}, zestawy, historię i
                 ustawienia.
               </strong>{" "}
+              {account &&
+                "Po synchronizacji zastąpione dane trafią też na pozostałe urządzenia. "}
               Nie można jej cofnąć. Zamknij pozostałe karty Marginesu i zachowaj własną kopię.
             </p>
             <Button type="button" variant="outline" disabled={busy} onClick={download}>

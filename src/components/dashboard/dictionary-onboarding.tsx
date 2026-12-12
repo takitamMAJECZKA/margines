@@ -11,6 +11,8 @@ import {
 import { toast } from "sonner";
 
 import Link from "next/link";
+import { LoginButton } from "@/components/auth/account-panel";
+import { useCloud } from "@/components/auth/cloud-provider";
 import { Button } from "@/components/ui/button";
 import { createInitialDictionaries } from "@/db/dictionaries";
 import { completeOnboarding } from "@/db/seed";
@@ -70,6 +72,7 @@ interface DictionaryOnboardingProps {
 export function DictionaryOnboarding({
   onComplete,
 }: DictionaryOnboardingProps) {
+  const account=useCloud();
   const [selected, setSelected] = useState<LanguageCode[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [skipping, setSkipping] = useState(false);
@@ -260,8 +263,9 @@ export function DictionaryOnboarding({
       <Link href="/settings" className="mt-6 inline-block py-2 text-sm font-medium text-primary underline underline-offset-4">
         Mam kopię zapasową — przywróć dane
       </Link>
+      {!account && <div><LoginButton /></div>}
       <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80">
-        Słowniki, słowa i postęp zapisują się lokalnie w tej przeglądarce.
+        {account ? "Konto · "+account.email : "Słowniki, słowa i postęp zapisują się lokalnie w tej przeglądarce."}
       </p>
     </main>
   );

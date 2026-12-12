@@ -4,7 +4,8 @@ Osobisty słownik dla osób, które uczą się języków podczas czytania. Zapis
 słowo razem z fragmentem książki, wróć do niego na fiszce albo sprawdź, czy
 potrafisz zapisać je ze słuchu. Interfejs jest po polsku.
 
-**Dane są lokalne.** Każda przeglądarka, domena i profil mają osobną bazę.
+**Możesz korzystać z aplikacji bez konta.** Dane gościa pozostają w tej przeglądarce.
+Opcjonalne konto Supabase synchronizuje zaszyfrowany słownik między urządzeniami.
 Przed zmianą telefonu lub wyczyszczeniem danych witryny wybierz
 **Ustawienia → Kopia zapasowa → Pobierz kopię**.
 
@@ -71,19 +72,46 @@ wszystkie oraz zakres 7 albo 30 dni.
 - Po aktualizacji stare oceny i liczniki zostają. Wykres odpowiedzi zaczyna
   się od pierwszego wpisu w nowej historii. Usunięcie słowa usuwa jego historię.
 
+## Konto i synchronizacja
+
+Na ekranie startowym lub w **Ustawieniach** wybierz **Zaloguj się lub załóż konto**.
+Wpisz adres e-mail i jednorazowy kod. Przy pierwszym logowaniu wybierz osobną
+frazę szyfrującą. Zapisz ją w menedżerze haseł. Na nowym urządzeniu po
+zalogowaniu podaj tę samą frazę. Kod z poczty nie odszyfruje słownika.
+
+Wybierz **Utwórz klucz odzyskiwania**, jeśli chcesz mieć drugi sposób
+odblokowania danych. Zapisz klucz poza urządzeniem, oddzielnie od frazy.
+Dla istniejącego konta bez klucza możesz to zrobić podczas odblokowania
+online, gdy jeszcze znasz frazę. Przy kolejnym logowaniu przycisk **Użyj
+klucza odzyskiwania** pozwoli otworzyć słownik bez frazy.
+
+- Możesz skopiować dane gościa do nowego konta, zaznaczając pole przy konfiguracji.
+  Oryginał zostaje w lokalnej bazie gościa.
+- Zmiany synchronizują się po edycji i po powrocie sieci. Stan, ręczną
+  synchronizację i wybór wersji przy konflikcie znajdziesz w **Ustawieniach**.
+- Na zaufanym urządzeniu możesz kontynuować naukę offline. Otwieraj jedno
+  konto w jednej karcie. Przed zamknięciem użyj **Zablokuj** lub **Wyloguj**.
+  Dane konta są szyfrowane przy każdym zapisie do IndexedDB. Po nagłym
+  zamknięciu karty zapisane zmiany offline pozostają zaszyfrowane.
+  Dane gościa, w tym oryginał po skopiowaniu do konta, pozostają jawne.
+- Kolekcja w chmurze ma limit 3 MiB przed szyfrowaniem. Szczegóły konfiguracji
+  i ochrony danych opisuje [przewodnik Supabase](docs/cloud.md).
+
 ## Kopia i odtwarzanie
 
-W **Ustawieniach** pobierz plik JSON i zachowaj go w prywatnym miejscu.
-Plik jest **niezaszyfrowany** i może zawierać własne cytaty. Zawiera słowniki,
-słowa, zestawy, powiązania, fragmenty, historię nauki, wybrany słownik i
-preferencje. Pomija pamięć podręczną wyszukiwań i dane dostępowe.
+W **Ustawieniach** wybierz **Pobierz kopię**, podaj osobną frazę pliku
+i zachowaj ją poza urządzeniem. Możesz wygenerować osobny klucz odzyskiwania
+dla tego pliku. Klucz konta nie otworzy kopii. Aplikacja tworzy zaszyfrowany plik
+`.margines` także bez konta i internetu. Zawiera słowniki, słowa, zestawy,
+przypisania, fragmenty, historię nauki, wybrany słownik i preferencje.
+Pomija dane logowania oraz pamięć podręczną wyszukiwań.
 
-Na drugim urządzeniu wybierz **Mam kopię zapasową** na ekranie startowym
-lub **Przywróć z pliku** w ustawieniach. Zamknij pozostałe karty Marginesu,
-sprawdź podsumowanie i w razie potrzeby pobierz obecne dane.
-**Zastąp dane** zastępuje całą lokalną kolekcję. Nie ma scalania.
-Import obsługuje format `margines` w wersji 1 i pliki do 32 MB.
-Walidacja oraz odtwarzanie działają bez wysyłania pliku na serwer.
+Wybierz **Mam kopię zapasową** na ekranie startowym lub **Przywróć z pliku**
+w ustawieniach. Podaj frazę pliku lub jego klucz odzyskiwania. Starszy JSON w formacie Margines v1
+można odczytać bez frazy. Sprawdź podsumowanie i w razie potrzeby pobierz
+obecne dane. **Zastąp dane** zastępuje całą otwartą kolekcję.
+Po synchronizacji zmiana obejmie także pozostałe urządzenia tego konta.
+Limit zawartości wynosi 32 MiB. Plik jest odszyfrowywany i sprawdzany lokalnie.
 
 ## Uruchomienie lokalne
 
@@ -108,8 +136,10 @@ wybrane zmienne i uruchom serwer ponownie. Nie zapisuj sekretów w repozytorium.
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_EMERGENCY_MODEL` | Kolejność modeli Google. |
 | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` | Alternatywny dostawca zgodny z OpenAI, jeśli nie ustawiono klucza Google. |
 
-Konta i synchronizacja Supabase są wyłączone. Pliki historycznej integracji
-pozostają w repozytorium. Samo ustawienie zmiennych Supabase nie włącza kont.
+Aby uruchomić konta, zastosuj [migracje](supabase/migrations), ustaw szablony
+wiadomości i zmienne serwera `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` oraz
+`MARGINES_APP_ORIGIN` zgodnie z [instrukcją](docs/cloud.md). Bez konfiguracji
+Supabase nadal działają nauka lokalna i szyfrowane pliki.
 
 ## Prywatność i źródła
 
@@ -143,7 +173,7 @@ do słownika, nauki, statystyk i ustawień offline. Nowe zapytania do usług
 zewnętrznych wymagają połączenia. W trybie deweloperskim service worker jest wyłączony.
 
 Testy przeglądarkowe uruchom po `npm run build`. Playwright sam uruchamia
-serwer testowy na porcie 3479.
+serwer na porcie 3479 oraz lokalny symulator Auth i REST na porcie 3481.
 
 ```sh
 npx playwright install chromium

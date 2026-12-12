@@ -55,7 +55,7 @@ async function assertUniqueWord(
 ): Promise<void> {
   const duplicate = await db.words
     .where("[dictionaryId+normalizedWord]")
-    .equals([dictionaryId, normalized])
+    .equals([dictionaryId, db.indexToken("word",normalized)])
     .first();
 
   if (duplicate && duplicate.id !== exceptId) {
@@ -81,7 +81,7 @@ export async function findWordByText(
 ): Promise<Word | undefined> {
   return db.words
     .where("[dictionaryId+normalizedWord]")
-    .equals([dictionaryId, normalizeWord(originalWord)])
+    .equals([dictionaryId, db.indexToken("word",normalizeWord(originalWord))])
     .first();
 }
 

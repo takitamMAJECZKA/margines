@@ -1,7 +1,4 @@
-/**
- * User-level preferences are stored in the browser only. This adapter keeps
- * the settings UI and vocabulary flows independent from the storage details.
- */
+import { db } from "@/db";
 export type ThemePreference = "system" | "light" | "dark";
 export type DefaultWordInputLanguage = "dictionary" | "polish";
 
@@ -18,14 +15,14 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   showStudyExamples: true,
 };
 
-const USER_PREFERENCES_KEY = "margines:user-preferences";
+const preferencesKey = (name:string) => name + ":user-preferences";
 const USER_PREFERENCES_EVENT = "margines:user-preferences-change";
 
-export function readUserPreferences(): UserPreferences {
+export function readUserPreferences(name = db.name): UserPreferences {
   if (typeof window === "undefined") return DEFAULT_USER_PREFERENCES;
 
   try {
-    const stored = window.localStorage.getItem(USER_PREFERENCES_KEY);
+    const stored = window.localStorage.getItem(preferencesKey(name));
     if (!stored) return DEFAULT_USER_PREFERENCES;
 
     const parsed = JSON.parse(stored) as Partial<UserPreferences>;
@@ -54,9 +51,10 @@ export function saveUserPreferences(
 /** Replaces the browser cache after loading the signed-in user's cloud settings. */
 export function replaceUserPreferences(
   preferences: UserPreferences,
+  name = db.name,
 ): UserPreferences {
   try {
-    window.localStorage.setItem(USER_PREFERENCES_KEY, JSON.stringify(preferences));
+    window.localStorage.setItem(preferencesKey(name), JSON.stringify(preferences));
     window.dispatchEvent(new Event(USER_PREFERENCES_EVENT));
   } catch {
     // Preferences still apply for the current screen if storage is unavailable.

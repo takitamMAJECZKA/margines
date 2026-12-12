@@ -1,23 +1,41 @@
+import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import type { Database } from "./database.types";
 
-import { getSupabaseConfig } from "./env";
-
-export async function createClient() {
-  const { url, key } = getSupabaseConfig();
-  if (!url || !key) throw new Error("Brak konfiguracji Supabase.");
-
-  const cookieStore = await cookies();
-  return createServerClient(url, key, {
+// Auth only runs inside uncached route handlers. No browser SDK reads these cookies.
+export async function createClient(config: { url: string; key: string }, secure: boolean) {
+  const jar = await cookies();
+  return createServerClient<Database>(config.url, config.key, {
+    cookieOptions: {
+      name: secure ? "__Host-margines" : "margines-dev",
+      path: "/",
+      httpOnly: true,
+      sameSite: "strict",
+      secure,
+    },
     cookies: {
-      getAll: () => cookieStore.getAll(),
+      getAll: () => jar.getAll(),
       setAll: (values) => {
-        try {
-          values.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
-        } catch {
-          // Server Components cannot write cookies; the proxy refreshes sessions.
+        for (const { name, value, options } of values) {
+          jar.set(name, value, {
+            ...options,
+            path: "/",
+            httpOnly: true,
+            sameSite: "strict",
+            secure,
+          });
         }
       },
+    },
+    global: {
+      fetch: (url, init) =>
+        fetch(url, {
+          ...init,
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(15000),
+        }),
     },
   });
 }

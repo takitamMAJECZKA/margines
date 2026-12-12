@@ -15,6 +15,7 @@ export function lookupKey(
 export async function getCachedLookup(
   key: string,
 ): Promise<EnrichResponse | null> {
+  key=db.indexToken("lookup",key);
   const entry = await db.lookups.get(key);
   if (!entry) return null;
 
@@ -46,7 +47,7 @@ export async function saveLookup(
   if (payload.examples.length === 0) return;
 
   await db.lookups.put({
-    key,
+    key: db.indexToken("lookup",key),
     dictionaryId,
     payload,
     createdAt: Date.now(),
