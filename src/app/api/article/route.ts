@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 import { issueFromError } from "@/lib/server/errors";
 import { findArticle } from "@/lib/wiktionary/article";
-import { articleRequestSchema, firstZodError } from "@/lib/validation";
+import { articleRequestSchema } from "@/lib/validation";
+import { parseProviderRequest } from "@/lib/server/request";
 import type { ArticleResponse } from "@/types/api";
 
 /**
@@ -11,24 +12,8 @@ import type { ArticleResponse } from "@/types/api";
  * translation request.
  */
 export async function POST(request: Request) {
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Nieprawidłowe dane wejściowe." },
-      { status: 400 },
-    );
-  }
-
-  const parsed = articleRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: firstZodError(parsed.error) },
-      { status: 400 },
-    );
-  }
+  const parsed = await parseProviderRequest(request, articleRequestSchema);
+  if (!parsed.ok) return parsed.response;
 
   const { word, sourceLanguage } = parsed.data;
 

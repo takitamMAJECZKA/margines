@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 
 import { generateAiExample, isAiExampleConfigured } from "@/lib/ai/example";
 import { issueFromError } from "@/lib/server/errors";
-import { aiExampleRequestSchema, firstZodError } from "@/lib/validation";
+import { aiExampleRequestSchema } from "@/lib/validation";
+import { parseProviderRequest } from "@/lib/server/request";
 import type { AiExampleResponse } from "@/types/api";
 
 export async function POST(request: Request) {
+  const parsed = await parseProviderRequest(request, aiExampleRequestSchema);
+  if (!parsed.ok) return parsed.response;
+
   if (!isAiExampleConfigured()) {
     return NextResponse.json(
       {
@@ -14,19 +18,6 @@ export async function POST(request: Request) {
       },
       { status: 503 },
     );
-  }
-
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Nieprawidłowe dane wejściowe." }, { status: 400 });
-  }
-
-  const parsed = aiExampleRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
   }
 
   try {

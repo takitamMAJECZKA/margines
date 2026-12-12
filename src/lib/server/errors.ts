@@ -15,6 +15,6 @@ export function issueFromError(error: unknown, fallbackMessage: string) {
     return { code: error.code, message: error.message };
   }
 
-  console.error("[provider]", error);
+  console.error("[provider] Unexpected failure");
   return { code: "UNAVAILABLE" as const, message: fallbackMessage };
 }

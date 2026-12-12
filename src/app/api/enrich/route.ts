@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 import { isAiExampleConfigured } from "@/lib/ai/example";
 import { translateText } from "@/lib/translation";
-import { firstZodError, lookupRequestSchema } from "@/lib/validation";
+import { lookupRequestSchema } from "@/lib/validation";
+import { parseProviderRequest } from "@/lib/server/request";
 import type { EnrichResponse } from "@/types/api";
 
 /**
@@ -10,18 +11,8 @@ import type { EnrichResponse } from "@/types/api";
  * parallel on the client so Tatoeba latency cannot delay the preview.
  */
 export async function POST(request: Request) {
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Nieprawidłowe dane wejściowe." }, { status: 400 });
-  }
-
-  const parsed = lookupRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
-  }
+  const parsed = await parseProviderRequest(request, lookupRequestSchema);
+  if (!parsed.ok) return parsed.response;
 
   const { word, sourceLanguage, targetLanguage } = parsed.data;
 

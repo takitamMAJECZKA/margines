@@ -7,7 +7,6 @@ import { TRANSLATION_TIMEOUT_MS } from "./types";
 
 interface DeepLResponse {
   translations?: Array<{ text?: string; detected_source_language?: string }>;
-  message?: string;
 }
 
 function endpointFor(key: string): string {
@@ -63,8 +62,7 @@ export function createDeepLProvider(apiKey: string): TranslationProvider {
       }
 
       if (!response.ok) {
-        const data = await response.json().catch(() => null) as DeepLResponse | null;
-        console.error("[deepl]", response.status, data?.message);
+        console.error("[deepl] HTTP", response.status);
         throw new ProviderRequestError(
           "UNAVAILABLE",
           "DeepL nie mógł przetłumaczyć tego tekstu.",

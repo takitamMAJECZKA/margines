@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { checkProviderRequest } from "@/lib/server/request";
+import { readBytes } from "@/lib/server/body";
 import { firstZodError, speechRequestSchema } from "@/lib/validation";
 
 const GOOGLE_TTS_URL = "https://translate.google.com/translate_tts";
@@ -14,6 +16,8 @@ const GOOGLE_TTS_URL = "https://translate.google.com/translate_tts";
  * Google rejects requests that carry a foreign `Referer` header.
  */
 export async function GET(request: Request) {
+  const denied = checkProviderRequest(request);
+  if (denied) return denied;
   const { searchParams } = new URL(request.url);
   const parsed = speechRequestSchema.safeParse({
     text: searchParams.get("text") ?? "",
@@ -36,23 +40,26 @@ export async function GET(request: Request) {
   }).toString()}`;
 
   try {
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
     const response = await fetch(url, {
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
+      signal,
+      redirect: "error",
     });
 
     const contentType = response.headers.get("content-type") ?? "";
     if (!response.ok || !contentType.startsWith("audio/")) {
+      void response.body?.cancel().catch(() => undefined);
       return NextResponse.json(
         { error: "Nie udało się pobrać wymowy." },
         { status: 502 },
       );
     }
 
-    const audio = new Uint8Array(await response.arrayBuffer());
+    const audio = await readBytes(response.body, 1024 * 1024, signal);
     const commonHeaders = {
       "Content-Type": "audio/mpeg",
-      "Cache-Control": "private, max-age=604800",
+      "Cache-Control": "private, no-store",
       // Mobile Safari probes media with byte ranges. Supporting them avoids
       // some phones refusing to start playback of the proxied file.
       "Accept-Ranges": "bytes",
@@ -62,8 +69,9 @@ export async function GET(request: Request) {
     if (range) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
       if (match) {
-        const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-        const requestedEnd = match[2]
+        const suffix = !match[1];
+        const start = suffix ? Math.max(0, audio.length - Number(match[2])) : Number(match[1]);
+        const requestedEnd = !suffix && match[2]
           ? Number.parseInt(match[2], 10)
           : audio.length - 1;
 
