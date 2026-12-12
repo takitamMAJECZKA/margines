@@ -175,6 +175,13 @@ export function VocabularyItem({
             </span>
           </div>
 
+          {word.passages?.map(({ title, location, quote, meaning }, index) => (
+            <blockquote key={index} className="mt-3 break-words border-l-2 border-primary/40 pl-3">
+              <p className="text-xs font-medium text-primary">{title}{location && ` · ${location}`}</p>
+              {quote && <p className="mt-1 font-display text-base">„{quote}”</p>}
+              {meaning && <p className="mt-1 text-sm text-muted-foreground">{meaning}</p>}
+            </blockquote>
+          ))}
           {hasExample ? (
             <blockquote className="mt-2.5 border-l-2 border-border/90 pl-3">
               <p className="text-sm leading-relaxed text-foreground/85">
@@ -184,6 +191,14 @@ export function VocabularyItem({
                 <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
                   {word.exampleTranslation}
                 </p>
+              ) : null}
+              {word.exampleSource === "Tatoeba" && /^https:\/\/tatoeba\.org\//.test(word.exampleSourceUrl) ? (
+                <a href={word.exampleSourceUrl} target="_blank" rel="noopener noreferrer"
+                  className="mt-1 inline-block break-words text-[11px] text-muted-foreground underline underline-offset-2">
+                  Tatoeba{word.exampleAttribution && ` · ${word.exampleAttribution}`}
+                </a>
+              ) : word.exampleType === "ai" ? (
+                <p className="mt-1 text-[11px] text-muted-foreground">Przykład AI</p>
               ) : null}
             </blockquote>
           ) : null}
@@ -196,14 +211,14 @@ export function VocabularyItem({
             <span aria-hidden="true">·</span>
             <Clock3 className="size-3" aria-hidden="true" />
             <span>
-              {word.lastAppearedAt
+              {word.lastReviewedAt
                 ? `Ostatnio ${new Intl.DateTimeFormat("pl-PL", {
                     day: "numeric",
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
-                  }).format(word.lastAppearedAt)}`
-                : "Jeszcze nie pokazano"}
+                  }).format(word.lastReviewedAt)}`
+                : "Jeszcze bez powtórki"}
             </span>
           </div>
         </div>

@@ -4,7 +4,7 @@ import { normalizeWord } from "@/lib/utils";
 import { DuplicateWordError, ValidationError } from "./errors";
 import { db } from "./index";
 import { replaceWordSets } from "./sets";
-import type { Word } from "./types";
+import type { Review, ReviewMode, Word } from "./types";
 import type { AuthenticExample } from "@/types/api";
 
 function createId(): string {
@@ -91,11 +91,7 @@ export async function createWord(
   setIds: string[] = [],
 ): Promise<Word> {
   const draft = sanitizeExample(validate(rawDraft));
-  const dictionary = await db.dictionaries.get(dictionaryId);
-  if (!dictionary) throw new ValidationError("Nie znaleziono słownika.");
-
   const normalized = normalizeWord(draft.originalWord);
-  await assertUniqueWord(dictionaryId, normalized);
 
   const now = Date.now();
   const word: Word = {
@@ -108,13 +104,17 @@ export async function createWord(
     lastReviewKnown: null,
     knowledgeScore: 0,
     lastAppearedAt: null,
+    lastDailyReviewAt: null,
     createdAt: now,
     updatedAt: now,
   };
 
   try {
-    // The compound index protects against a race between the duplicate check and add.
-    await db.transaction("rw", db.words, db.setWords, db.sets, async () => {
+    await db.transaction("rw", db.dictionaries, db.words, db.setWords, db.sets, async () => {
+      if (!(await db.dictionaries.get(dictionaryId))) {
+        throw new ValidationError("Nie znaleziono słownika.");
+      }
+      await assertUniqueWord(dictionaryId, normalized);
       await db.words.add(word);
       await replaceWordSets(word.id, dictionaryId, setIds, now);
     });
@@ -134,34 +134,18 @@ export async function updateWord(
   setIds?: string[],
 ): Promise<Word> {
   const draft = sanitizeExample(validate(rawDraft));
-  const existing = await db.words.get(id);
-  if (!existing) throw new ValidationError("Nie znaleziono słowa.");
-
-  const normalized = normalizeWord(draft.originalWord);
-  await assertUniqueWord(existing.dictionaryId, normalized, id);
-
-  const updated: Word = {
-    ...existing,
-    ...draft,
-    normalizedWord: normalized,
-    updatedAt: Date.now(),
-  };
-
-  try {
-    await db.transaction("rw", db.words, db.setWords, db.sets, async () => {
-      await db.words.put(updated);
-      if (setIds) {
-        await replaceWordSets(id, existing.dictionaryId, setIds, updated.updatedAt);
-      }
-    });
-  } catch (error) {
-    if (error instanceof Error && error.name === "ConstraintError") {
-      throw new DuplicateWordError();
+  return db.transaction("rw", db.words, db.setWords, db.sets, async () => {
+    const existing = await db.words.get(id);
+    if (!existing) throw new ValidationError("Nie znaleziono słowa.");
+    const normalizedWord = normalizeWord(draft.originalWord);
+    await assertUniqueWord(existing.dictionaryId, normalizedWord, id);
+    const updated = { ...existing, ...draft, normalizedWord, updatedAt: Date.now() };
+    await db.words.put(updated);
+    if (setIds) {
+      await replaceWordSets(id, existing.dictionaryId, setIds, updated.updatedAt);
     }
-    throw error;
-  }
-
-  return updated;
+    return updated;
+  });
 }
 
 /** Add an asynchronously found example without replacing user edits. */
@@ -186,10 +170,16 @@ export async function attachExampleIfEmpty(
   });
 }
 
-export async function deleteWord(id: string): Promise<void> {
-  await db.transaction("rw", db.words, db.setWords, async () => {
+export async function deleteWord(id: string) {
+  return db.transaction("rw", db.words, db.setWords, db.reviews, async () => {
+    const word = await db.words.get(id);
+    if (!word) return;
+    const setIds = (await db.setWords.where("wordId").equals(id).toArray()).map((link) => link.setId);
+    const reviews = await db.reviews.where("wordId").equals(id).toArray();
+    await db.reviews.where("wordId").equals(id).delete();
     await db.setWords.where("wordId").equals(id).delete();
     await db.words.delete(id);
+    return { word, setIds, reviews };
   });
 }
 
@@ -201,19 +191,23 @@ export async function deleteWord(id: string): Promise<void> {
 export async function restoreWord(
   word: Word,
   setIds: string[] = [],
+  reviews: Review[] = [],
 ): Promise<void> {
-  const dictionary = await db.dictionaries.get(word.dictionaryId);
-  if (!dictionary) throw new ValidationError("Nie znaleziono słownika.");
-
   try {
     await db.transaction(
       "rw",
       db.words,
       db.setWords,
       db.sets,
+      db.reviews,
+      db.dictionaries,
       async () => {
+        if (!(await db.dictionaries.get(word.dictionaryId))) {
+          throw new ValidationError("Nie znaleziono słownika.");
+        }
         await assertUniqueWord(word.dictionaryId, word.normalizedWord, word.id);
-        await db.words.put(word);
+        await db.words.add(word);
+        await db.reviews.bulkAdd(reviews);
         await replaceWordSets(
           word.id,
           word.dictionaryId,
@@ -232,14 +226,20 @@ export async function restoreWord(
 
 /** Review metadata needed to restore a word after an accidental swipe. */
 export interface WordProgress {
+  eventId: string;
+  lastReviewId?: string;
+  lastDailyReviewAt?: number | null;
   reviewCount: number;
   lastReviewedAt: number | null;
   lastReviewKnown: boolean | null;
   knowledgeScore: number;
 }
 
-function readProgress(word: Word): WordProgress {
+function readProgress(word: Word, eventId: string): WordProgress {
   return {
+    eventId,
+    lastReviewId: word.lastReviewId,
+    lastDailyReviewAt: word.lastDailyReviewAt,
     reviewCount: word.reviewCount ?? 0,
     lastReviewedAt: word.lastReviewedAt ?? null,
     lastReviewKnown: word.lastReviewKnown ?? null,
@@ -254,29 +254,30 @@ function readProgress(word: Word): WordProgress {
 export async function recordReview(
   id: string,
   known: boolean,
-  updateKnowledgeScore = false,
+  mode: ReviewMode,
 ): Promise<WordProgress | null> {
-  const word = await db.words.get(id);
-  if (!word) return null;
-
-  const previous = readProgress(word);
-
-  await db.words.update(id, {
-    reviewCount: previous.reviewCount + 1,
-    lastReviewedAt: Date.now(),
-    lastReviewKnown: known,
-    ...(updateKnowledgeScore
-      ? {
-          knowledgeScore: Math.max(
-            0,
-            Math.min(5, previous.knowledgeScore + (known ? 1 : -1)),
-          ),
-        }
-      : {}),
-    updatedAt: Date.now(),
+  return db.transaction("rw", db.words, db.reviews, async () => {
+    const word = await db.words.get(id);
+    if (!word) return null;
+    const previous = readProgress(word, createId());
+    const now = Date.now();
+    await db.reviews.add({
+      id: previous.eventId, wordId: id, dictionaryId: word.dictionaryId,
+      reviewedAt: now, mode, known,
+    });
+    await db.words.update(id, {
+      lastReviewId: previous.eventId,
+      reviewCount: previous.reviewCount + 1,
+      lastReviewedAt: now,
+      lastReviewKnown: known,
+      ...(mode === "daily" ? {
+        knowledgeScore: Math.max(0, Math.min(5, previous.knowledgeScore + (known ? 1 : -1))),
+        lastDailyReviewAt: now,
+      } : {}),
+      updatedAt: now,
+    });
+    return previous;
   });
-
-  return previous;
 }
 
 /** Reverts a review saved by {@link recordReview}. */
@@ -284,10 +285,13 @@ export async function restoreWordProgress(
   id: string,
   progress: WordProgress,
 ): Promise<void> {
-  await db.words.update(id, { ...progress, updatedAt: Date.now() });
-}
-
-export async function markWordAppeared(id: string): Promise<void> {
-  const now = Date.now();
-  await db.words.update(id, { lastAppearedAt: now, updatedAt: now });
+  const { eventId, ...previous } = progress;
+  await db.transaction("rw", db.words, db.reviews, async () => {
+    const word = await db.words.get(id);
+    if (word?.lastReviewId !== eventId) {
+      throw new ValidationError("Słowo zmieniło się w innej sesji.");
+    }
+    await db.reviews.delete(eventId);
+    await db.words.update(id, { ...previous, updatedAt: Date.now() });
+  });
 }

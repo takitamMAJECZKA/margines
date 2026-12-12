@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { booksForWords } from "@/lib/books";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   Clock3,
   FileUp,
   FolderOpen,
@@ -26,7 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { listDictionaries, reorderDictionaries } from "@/db/dictionaries";
 import { isOnboardingComplete } from "@/db/seed";
-import { listSetIdsForWord, listSetMemberships, listSets } from "@/db/sets";
+import { listSetMemberships, listSets } from "@/db/sets";
 import type { Dictionary, SetWord, Word, WordSet } from "@/db/types";
 import { deleteWord, listWords, restoreWord } from "@/db/words";
 import { useDatabaseReady } from "@/hooks/use-database-ready";
@@ -36,6 +39,8 @@ import {
   languagePairLabel,
 } from "@/lib/languages";
 import type { ForeignLanguageCode } from "@/lib/languages";
+import { useCurrentTime } from "@/hooks/use-current-time";
+import { dailyReviewWords } from "@/lib/learning";
 import { quizCandidateWords } from "@/lib/quiz";
 import {
   isRecentSetId,
@@ -70,6 +75,7 @@ import { VocabularyItem } from "./vocabulary-item";
 import { WordSetTiles } from "./word-set-tiles";
 
 export function Dashboard() {
+  const now = useCurrentTime();
   const { ready, error: databaseError } = useDatabaseReady();
   const dictionaries = useLiveQuery(() => listDictionaries(), []);
   const onboardingComplete = useLiveQuery(() => isOnboardingComplete(), []);
@@ -168,6 +174,7 @@ export function Dashboard() {
   }, [allWords, activeSet, activeSetId, memberships]);
 
   const normalizedSearch = foldForSearch(search.trim());
+  const books = useMemo(() => booksForWords(allWords ?? []), [allWords]);
 
   const filteredWords = useMemo(() => {
     if (!normalizedSearch) return words;
@@ -178,6 +185,7 @@ export function Dashboard() {
         word.translation,
         word.exampleSentence,
         word.exampleTranslation,
+        ...(word.passages ?? []).flatMap((item) => [item.title, item.quote, item.location, item.meaning]),
       ].some((value) => foldForSearch(value).includes(normalizedSearch)),
     );
   }, [words, normalizedSearch]);
@@ -190,13 +198,17 @@ export function Dashboard() {
     [words, selected],
   );
 
-  if (
-    !ready ||
-    dictionaries === undefined ||
-    allWords === undefined ||
-    sets === undefined ||
-    memberships === undefined
-  ) {
+  if (databaseError) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16" role="alert">
+        <AlertCircle className="mb-4 text-destructive" aria-hidden="true" />
+        <h1 className="font-display text-xl">Baza danych jest niedostępna</h1>
+        <p className="mt-2 text-sm">{databaseError} Sprawdź dostęp do pamięci lokalnej.</p>
+        <Button className="mt-4" onClick={() => window.location.reload()}>Odśwież stronę</Button>
+      </main>
+    );
+  }
+  if (!ready || !dictionaries || !allWords || !sets || !memberships || onboardingComplete === undefined) {
     return <DashboardSkeleton />;
   }
 
@@ -213,10 +225,10 @@ export function Dashboard() {
     setAddWordRequest({ initialWord });
   }
 
-  async function restoreDeletedWord(item: Word, setIds: string[]) {
+  async function restoreDeletedWord(deleted: NonNullable<Awaited<ReturnType<typeof deleteWord>>>) {
     try {
-      await restoreWord(item, setIds);
-      toast.success(`Przywrócono „${item.originalWord}”`);
+      await restoreWord(deleted.word, deleted.setIds, deleted.reviews);
+      toast.success(`Przywrócono „${deleted.word.originalWord}”`);
     } catch (error) {
       console.error(error);
       toast.error("Nie udało się cofnąć usunięcia.");
@@ -225,10 +237,8 @@ export function Dashboard() {
 
   async function handleSwipeDelete(item: Word) {
     try {
-      // Capture memberships before the cascade removes them, so undo can put
-      // the word back into the same sets.
-      const setIds = await listSetIdsForWord(item.id);
-      await deleteWord(item.id);
+      const deleted = await deleteWord(item.id);
+      if (!deleted) return;
 
       toast(`Usunięto „${item.originalWord}”`, {
         description: "Czy chcesz cofnąć zmianę?",
@@ -236,7 +246,7 @@ export function Dashboard() {
         action: {
           label: "Cofnij",
           onClick: () => {
-            void restoreDeletedWord(item, setIds);
+            void restoreDeletedWord(deleted);
           },
         },
       });
@@ -261,11 +271,7 @@ export function Dashboard() {
   const totalWordCount = allWords.length;
   const scopedWordCount = words.length;
 
-  if (!ready || dictionaries === undefined || onboardingComplete === undefined) {
-    return <DashboardSkeleton />;
-  }
-
-  if (dictionaries.length === 0 && !onboardingComplete && !databaseError) {
+  if (dictionaries.length === 0 && !onboardingComplete) {
     return (
       <DictionaryOnboarding
         onComplete={(dictionary) => {
@@ -290,32 +296,7 @@ export function Dashboard() {
         }}
       />
 
-      {databaseError ? (
-        <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6">
-          <div className="rounded-2xl border border-destructive/20 bg-destructive/[0.06] p-6">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
-              <div>
-                <h1 className="font-display text-xl font-medium">
-                  Baza danych jest niedostępna
-                </h1>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                  {databaseError} Spróbuj odświeżyć stronę. Jeśli przeglądarka
-                  blokuje pamięć lokalną, wyłącz tryb prywatny.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-4"
-                  onClick={() => window.location.reload()}
-                >
-                  Odśwież stronę
-                </Button>
-              </div>
-            </div>
-          </div>
-        </main>
-      ) : !selected ? (
+      {!selected ? (
         <NoDictionaries onCreate={() => setCreateOpen(true)} />
       ) : (
         <main className="mx-auto w-full max-w-3xl px-4 sm:px-6">
@@ -495,10 +476,33 @@ export function Dashboard() {
 
             <StudyBanner
               count={scopedWordCount}
+              dueCount={dailyReviewWords(words, now).length}
               quizCount={quizCount}
               wordSet={activeSet}
               dictionary={selected}
             />
+
+            {!activeSet && books.length > 0 && (
+              <section aria-label="Moje lektury" className="mt-7">
+                <h2 className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">Moje lektury</h2>
+                <ul className="mt-3 divide-y border-y">
+                  {books.map((book) => (
+                    <li key={book.id} className="flex items-center gap-3 py-3">
+                      <BookOpen className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                      <button type="button" className="min-w-0 flex-1 text-left" title="Szukaj tytułu w słowniku"
+                        onClick={() => updateSearch(book.name)}>
+                        <span className="block break-words font-display text-lg">{book.name}</span>
+                        <span className="text-xs text-muted-foreground">{wordCountLabel(book.words.length)}</span>
+                      </button>
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={{ pathname: "/study", query: { dictionary: selected.id, set: book.id } }}
+                          aria-label={`Ćwicz słowa z książki ${book.name}`}>Ćwicz</Link>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {activeSet ? null : (
               <section className="mt-7" aria-labelledby="sets-heading">

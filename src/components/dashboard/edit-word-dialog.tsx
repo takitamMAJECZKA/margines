@@ -20,6 +20,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { DuplicateWordError, ValidationError } from "@/db/errors";
 import type { Word, WordSet } from "@/db/types";
 import { updateWord } from "@/db/words";
+import { PassageFields } from "./passage-fields";
+import { stripArticle } from "@/lib/cloze";
 import { fetchExamples, ApiClientError } from "@/lib/api-client";
 import type { ForeignLanguageCode } from "@/lib/languages";
 import { firstZodError, wordDraftSchema } from "@/lib/validation";
@@ -44,6 +46,7 @@ export function EditWordDialog({
 }: EditWordDialogProps) {
   const [originalWord, setOriginalWord] = useState(word?.originalWord ?? "");
   const [translation, setTranslation] = useState(word?.translation ?? "");
+  const [passages, setPassages] = useState(word?.passages ?? []);
   const [alternativeExample, setAlternativeExample] = useState<AuthenticExample | null>(null);
   const [searchedExampleIds, setSearchedExampleIds] = useState<string[]>([]);
   const [searchingExample, setSearchingExample] = useState(false);
@@ -57,16 +60,7 @@ export function EditWordDialog({
   async function searchAnotherExample() {
     if (!word || !sourceLanguage || searchingExample) return;
 
-    const searchWord = originalWord.trim().replace(
-      sourceLanguage === "de"
-        ? /^(?:der|die|das|den|dem|des)\s+/i
-        : sourceLanguage === "es"
-          ? /^(?:el|la|los|las|un|una|unos|unas)\s+/i
-          : sourceLanguage === "fr"
-            ? /^(?:le|la|les|l['’]|un|une|des)\s*/i
-            : /^(?:a|an|the)\s+/i,
-      "",
-    );
+    const searchWord = stripArticle(originalWord.trim(), sourceLanguage);
     if (!searchWord) return;
 
     const currentId = /\/show\/(\d+)/.exec(word.exampleSourceUrl)?.[1];
@@ -120,6 +114,7 @@ export function EditWordDialog({
 
     const draft = {
       originalWord,
+      passages,
       translation,
       exampleSentence: alternativeExample?.text ?? word.exampleSentence,
       exampleTranslation: alternativeExample?.translation ?? word.exampleTranslation,
@@ -249,6 +244,7 @@ export function EditWordDialog({
             ) : null}
           </div>
 
+          {word && <PassageFields dictionaryId={word.dictionaryId} value={passages} onChange={setPassages} />}
           <fieldset className="grid gap-2.5 rounded-xl border border-border/80 bg-card/40 p-3.5">
             <legend className="px-1 text-sm font-medium">Zestawy</legend>
             {sets.length > 0 ? (

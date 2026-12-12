@@ -14,12 +14,20 @@ export interface Dictionary {
   updatedAt: number;
 }
 
+export interface Passage {
+  title: string;
+  location: string;
+  quote: string;
+  meaning: string;
+}
+
 export interface Word {
   id: string;
   dictionaryId: string;
   originalWord: string;
   /** Lower-cased lookup key, indexed together with dictionaryId. */
   normalizedWord: string;
+  passages?: Passage[];
   translation: string;
   exampleSentence: string;
   exampleTranslation: string;
@@ -29,17 +37,29 @@ export interface Word {
   exampleSourceUrl: string;
   exampleAttribution: string;
   exampleType: ExampleType;
-  /** Review metadata is intentionally lightweight. It gives a future SRS layer something to build on. */
+  /** Includes answers recorded before the event log was introduced. */
   reviewCount: number;
   lastReviewedAt: number | null;
-  /** Whether the latest flashcard answer was "known". Feeds a future SRS scheduler. */
   lastReviewKnown: boolean | null;
+  lastReviewId?: string;
   /** User's familiarity rating, clamped to the 0–5 daily review scale. */
   knowledgeScore: number;
-  /** Last time this word was shown on a flashcard. */
+  /** Legacy field, retained so existing data can be transferred. */
   lastAppearedAt: number | null;
+  lastDailyReviewAt?: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export type ReviewMode = "daily" | "standard" | "quiz" | "writing" | "listening";
+
+export interface Review {
+  id: string;
+  dictionaryId: string;
+  wordId: string;
+  reviewedAt: number;
+  mode: ReviewMode;
+  known: boolean;
 }
 
 export interface WordSet {
@@ -80,6 +100,7 @@ export type DictionaryDraft = Pick<
 export type WordDraft = Pick<
   Word,
   | "originalWord"
+  | "passages"
   | "translation"
   | "exampleSentence"
   | "exampleTranslation"

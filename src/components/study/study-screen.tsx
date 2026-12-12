@@ -38,22 +38,27 @@ import { listDictionaries } from "@/db/dictionaries";
 import { listSets, listWordsForSet } from "@/db/sets";
 import type { Word, WordSet } from "@/db/types";
 import {
-  markWordAppeared,
   recordReview,
   restoreWordProgress,
   listWords,
   type WordProgress,
 } from "@/db/words";
+import { toast } from "sonner";
+import { db } from "@/db";
+import { dailyReviewWords, difficultWords, nextReview } from "@/lib/learning";
+import { useCurrentTime } from "@/hooks/use-current-time";
 import { useDatabaseReady } from "@/hooks/use-database-ready";
 import { useDictionarySelection } from "@/hooks/use-dictionary-selection";
 import { useSpeech } from "@/hooks/use-speech";
 import { clozeSentence } from "@/lib/cloze";
+import { booksForWords } from "@/lib/books";
 import {
   DICTIONARY_COLOR_HEX,
   LANGUAGES,
   languagePairLabel,
 } from "@/lib/languages";
 import {
+  DIFFICULT_SET_ID,
   isRecentSetId,
   recentWords,
   resolveStudySet,
@@ -65,7 +70,9 @@ import {
 } from "@/lib/user-preferences";
 import { cn, pluralizePolish, wordCountLabel } from "@/lib/utils";
 
-import { studyReducer } from "./session-reducer";
+import { NativeSelect } from "@/components/ui/select-native";
+import { SpellingPractice, type Exercise } from "./spelling-practice";
+import { shuffleWords, studyReducer } from "./session-reducer";
 import { SwipeableCard } from "./swipeable-card";
 
 type StudyMode = "standard" | "daily" | "quiz";
@@ -84,30 +91,6 @@ function pairedPromptSizeClass(text: string): string {
   if (length < 110) return "text-[clamp(1.25rem,4.6vw,1.75rem)]";
   if (length < 170) return "text-[clamp(1.05rem,3.8vw,1.4rem)]";
   return "text-sm sm:text-base";
-}
-
-const DAILY_REVIEW_INTERVALS = [0, 3, 24, 24 * 3, 24 * 7, 24 * 20].map(
-  (hours) => hours * 60 * 60 * 1000,
-);
-
-function isDueForDailyReview(word: Word, now = Date.now()): boolean {
-  const score = Math.max(0, Math.min(5, word.knowledgeScore ?? 0));
-  if (!word.lastAppearedAt) return true;
-  return now - word.lastAppearedAt >= DAILY_REVIEW_INTERVALS[score];
-}
-
-function dailyReviewWords(words: Word[], now = Date.now()): Word[] {
-  const due = words.filter((word) => isDueForDailyReview(word, now));
-  if (due.length > 0 || words.length === 0) return due;
-
-  const lowestScore = Math.min(
-    ...words.map((word) => Math.max(0, Math.min(5, word.knowledgeScore ?? 0))),
-  );
-  return lowestScore === 5
-    ? []
-    : words.filter(
-        (word) => Math.max(0, Math.min(5, word.knowledgeScore ?? 0)) === lowestScore,
-      );
 }
 
 export function StudyScreen() {
@@ -138,6 +121,7 @@ function StudyScreenContent({
   mode: StudyMode;
 }) {
   const { ready } = useDatabaseReady();
+  const now = useCurrentTime();
   const dictionaries = useLiveQuery(() => listDictionaries(), []);
   const { selected } = useDictionarySelection(dictionaries, initialDictionaryId);
 
@@ -147,14 +131,28 @@ function StudyScreenContent({
   );
 
   const [scopeId, setScopeId] = useState<string | null>(initialSetId);
+  const dictionaryWords = useLiveQuery(
+    () => (selected ? listWords(selected.id) : undefined),
+    [selected?.id],
+  );
+  const books = useMemo(() => booksForWords(dictionaryWords ?? []), [dictionaryWords]);
+  const scopes = useMemo(() => [...(sets ?? []), ...books], [sets, books]);
+  const book = books.find((item) => item.id === scopeId);
   const scopedSet = useMemo(
-    () => (scopeId ? resolveStudySet(sets, scopeId, selected) : null),
-    [scopeId, sets, selected],
+    () => (scopeId ? resolveStudySet(scopes, scopeId, selected) : null),
+    [scopeId, scopes, selected],
   );
 
-  const words = useLiveQuery(
+  const scopedWords = useLiveQuery(
     () => {
       if (!selected || sets === undefined) return undefined;
+      if (!scopeId || scopeId.startsWith("book:")) return [];
+      if (scopeId === DIFFICULT_SET_ID) {
+        return Promise.all([
+          listWords(selected.id),
+          db.reviews.where("dictionaryId").equals(selected.id).toArray(),
+        ]).then(([words, history]) => difficultWords(words, history));
+      }
       if (scopeId && isRecentSetId(scopeId)) {
         return listWords(selected.id).then(recentWords);
       }
@@ -163,11 +161,7 @@ function StudyScreenContent({
     [selected?.id, sets, scopeId, scopedSet?.id],
   );
 
-  // Quiz distractors may come from the whole dictionary, not just the scope.
-  const dictionaryWords = useLiveQuery(
-    () => (selected ? listWords(selected.id) : undefined),
-    [selected?.id],
-  );
+  const words = !scopeId ? dictionaryWords : book?.words ?? scopedWords;
 
   const showExamples = useSyncExternalStore(
     subscribeUserPreferences,
@@ -180,8 +174,10 @@ function StudyScreenContent({
   }
 
   const studyWords =
-    words && mode === "daily" ? dailyReviewWords(words) : (words ?? []);
+    words && mode === "daily" ? dailyReviewWords(words, now) : (words ?? []);
 
+  const [exercise, setExercise] = useState<Exercise>("standard");
+  const [practiceDeck, setPracticeDeck] = useState<Word[] | null>(null);
   const [session, dispatch] = useReducer(studyReducer, null);
   const isStudying = Boolean(session && !session.finished);
   const {
@@ -205,11 +201,16 @@ function StudyScreenContent({
       })
       .catch((error: unknown) => {
         console.error("Could not save study progress", error);
+        toast.error("Nie udało się zapisać zmiany postępu. Odśwież stronę.");
       });
   }
 
   function startSession() {
     if (studyWords.length === 0) return;
+    if (exercise !== "standard") {
+      setPracticeDeck(shuffleWords(studyWords));
+      return;
+    }
     previousProgressRef.current = [];
     dispatch({
       type: "start",
@@ -241,6 +242,8 @@ function StudyScreenContent({
       ),
     );
     const answerIndex = session.history.length;
+    const progress = previousProgressRef.current;
+    const reviewMode = session.mode;
 
     dispatch({
       type: "answer",
@@ -248,11 +251,7 @@ function StudyScreenContent({
       ...(isDaily ? { knowledgeScore } : {}),
     });
     enqueueWrite(async () => {
-      previousProgressRef.current[answerIndex] = await recordReview(
-        id,
-        known,
-        isDaily,
-      );
+      progress[answerIndex] = await recordReview(id, known, reviewMode);
     });
   }
 
@@ -268,25 +267,18 @@ function StudyScreenContent({
     const entry = session.history[entryIndex];
     if (!entry) return;
 
+    const progress = previousProgressRef.current;
     dispatch({ type: "undo" });
     enqueueWrite(async () => {
-      const previous = previousProgressRef.current[entryIndex];
+      const previous = progress[entryIndex];
       if (!previous) return;
 
       await restoreWordProgress(entry.answer.wordId, previous);
-      previousProgressRef.current.length = entryIndex;
+      progress.length = entryIndex;
     });
   }
 
   const currentWordId = session?.current?.id;
-  const sessionAttempts = session?.attempts;
-
-  useEffect(() => {
-    if (!currentWordId) return;
-    void markWordAppeared(currentWordId).catch((error) => {
-      console.error("Could not save flashcard appearance", error);
-    });
-  }, [currentWordId, sessionAttempts]);
 
   useEffect(() => {
     stopSpeech();
@@ -402,7 +394,21 @@ function StudyScreenContent({
     return <StudyScreenFallback />;
   }
 
-  if (words.length === 0) {
+  if (practiceDeck && exercise !== "standard") {
+    return <SpellingPractice initialWords={practiceDeck} dictionary={selected}
+      exercise={exercise} onExit={() => setPracticeDeck(null)} />;
+  }
+
+  if (!session && mode !== "quiz" && words.length === 0 && scopeId === DIFFICULT_SET_ID) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <StudyHeader />
+        <StudyEmpty title="Brak trudnych słów" description="Trafiają tu słowa z ostatnią błędną odpowiedzią lub co najmniej dwoma błędami w pięciu ostatnich próbach." />
+      </div>
+    );
+  }
+
+  if (!session && words.length === 0 && mode !== "quiz") {
     return (
       <div className="flex min-h-dvh flex-col">
         <StudyHeader />
@@ -432,23 +438,13 @@ function StudyScreenContent({
         wordSet={scopedSet}
         words={words}
         dictionaryWords={dictionaryWords}
-        sets={sets ?? []}
+        sets={scopes}
         onChangeScope={changeScope}
       />
     );
   }
 
-  if (mode === "daily" && studyWords.length === 0) {
-    return (
-      <div className="flex min-h-dvh flex-col">
-        <StudyHeader />
-        <StudyEmpty
-          title="Na dziś wszystko powtórzone"
-          description="Kolejne słowa pojawią się w codziennej powtórce, gdy nadejdzie ich termin."
-        />
-      </div>
-    );
-  }
+  const next = nextReview(words, now);
 
   const total = session?.cards.length ?? studyWords.length;
   const knownCount = session?.knownIds.length ?? 0;
@@ -482,12 +478,22 @@ function StudyScreenContent({
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
             {mode === "daily"
               ? "Powtarzaj słowa, którym nadszedł termin. Każde pojawi się raz; ocena zmieni wynik znajomości."
-              : "Na przodzie widzisz polskie tłumaczenie. Odsłoń słowo w języku obcym, oceń, czy je znasz, a trudne fiszki wrócą w tej sesji jeszcze raz."}
+              : "Wybierz fiszki, wpisywanie słów z pamięci albo dyktando. W tych ćwiczeniach gwiazdki pozostają bez zmian."}
           </p>
 
           <div className="mt-8 rounded-3xl border border-border bg-card p-5 shadow-card">
+            {mode === "standard" && (
+              <div className="mb-5 grid gap-2">
+                <label htmlFor="exercise" className="text-sm font-medium">Sposób nauki</label>
+                <NativeSelect id="exercise" value={exercise} onChange={(event) => setExercise(event.target.value as Exercise)}>
+                  <option value="standard">Fiszki</option>
+                  <option value="writing">Pisanie z pamięci</option>
+                  <option value="listening" disabled={!speechSupported}>Dyktando ze słuchu</option>
+                </NativeSelect>
+              </div>
+            )}
             <StudyScopeSelector
-              sets={sets ?? []}
+              sets={scopes}
               value={scopedSet?.id ?? ""}
               onChange={changeScope}
             />
@@ -532,15 +538,17 @@ function StudyScreenContent({
             <div className="mt-5 border-t border-dashed border-border pt-4 text-xs leading-relaxed text-muted-foreground">
               {mode === "daily" ? (
                 <>
-                  Wynik 0: przy każdej powtórce · 1: co 3 h · 2: co 24 h · 3: co 3 dni · 4: co tydzień · 5: co 20 dni.
+                  Nowe słowa są dostępne od razu. Po odpowiedzi z wynikiem 0 wrócą za 10 min. Kolejne poziomy to 3 h, 24 h, 3 dni, tydzień i 20 dni.
                   W codziennej powtórce błędna odpowiedź odejmuje punkt, poprawna dodaje punkt.
                 </>
               ) : (
+                exercise === "writing" ? "Przeczytaj znaczenie i wpisz słowo. Po sesji możesz powtórzyć same błędy." :
+                exercise === "listening" ? "Posłuchaj wymowy i zapisz słowo. Jeśli nie słyszysz głosu, skorzystaj z podpowiedzi." :
                 "Front pokazuje polskie tłumaczenie. Przesuń fiszkę w lewo, jeśli nie znasz słowa, albo w prawo, jeśli je znasz — bez odwracania karty."
               )}
             </div>
 
-            <button
+            {exercise === "standard" && <button
               type="button"
               role="switch"
               aria-checked={showExamples}
@@ -581,12 +589,18 @@ function StudyScreenContent({
                   )}
                 />
               </span>
-            </button>
+            </button>}
           </div>
 
+          {mode === "daily" && studyWords.length === 0 ? (
+            <p role="status" className="mt-5 text-center text-sm text-muted-foreground">
+              Wszystko powtórzone. {next && `Następna powtórka ${new Date(next).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" })}.`}
+            </p>
+          ) : null}
           <Button
             type="button"
             size="lg"
+            disabled={studyWords.length === 0}
             onClick={startSession}
             className="mt-4 h-13 w-full text-[0.95rem]"
           >
@@ -594,7 +608,7 @@ function StudyScreenContent({
             {mode === "daily" ? "Rozpocznij codzienną powtórkę" : "Rozpocznij sesję"}
           </Button>
 
-          <div className="mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground">
+          {exercise === "standard" && <div className="mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground">
             <span className="hidden items-center gap-1 sm:flex">
               <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[10px]">
                 Spacja
@@ -626,7 +640,7 @@ function StudyScreenContent({
             <Link href="/" className="underline decoration-border underline-offset-4 hover:text-foreground">
               Wróć do słownika
             </Link>
-          </div>
+          </div>}
         </main>
       ) : session.finished ? (
         <StudySummary
@@ -635,7 +649,7 @@ function StudyScreenContent({
           contextName={scopedSet?.name ?? selected.name}
           onRestart={startSession}
           onUndo={undoLastAnswer}
-          canRestart={mode !== "daily" || studyWords.length > 0}
+          canRestart={studyWords.length > 0}
           onChangeScope={resetSession}
         />
       ) : (
@@ -786,6 +800,11 @@ function StudyScreenContent({
                       <p className={`text-balance font-display leading-[1.3] font-medium tracking-[-0.025em] whitespace-pre-line break-words text-foreground/85 ${pairedPromptSizeClass(session.current.exampleSentence)}`}>
                         „{session.current.exampleSentence}”
                       </p>
+                      {session.current.exampleType === "manual" && session.current.exampleSource ? (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {session.current.exampleSource} {session.current.exampleAttribution}
+                        </p>
+                      ) : null}
                       {session.current.exampleTranslation ? (
                         <p className="mt-2 border-t border-border/50 pt-2 text-sm leading-relaxed text-foreground/80 sm:text-base">
                           <span className="font-medium text-muted-foreground/80">
@@ -891,7 +910,7 @@ function StudyScreenContent({
 
           <p className="mt-5 text-center text-[11px] leading-relaxed text-muted-foreground">
             Przesuń fiszkę w lewo, aby powtórzyć, albo w prawo, aby oznaczyć ją jako
-            znaną. „Nie znam” wraca na koniec sesji.
+            znaną. {session.mode === "daily" ? "Każdą kartę zobaczysz tylko raz." : "„Nie znam” wraca na koniec sesji."}
           </p>
         </main>
       )}

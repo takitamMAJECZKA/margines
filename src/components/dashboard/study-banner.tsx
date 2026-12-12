@@ -7,11 +7,13 @@ import { pluralizePolish } from "@/lib/utils";
 
 export function StudyBanner({
   count,
+  dueCount,
   quizCount,
   wordSet,
   dictionary,
 }: {
   count: number;
+  dueCount: number;
   quizCount: number;
   wordSet?: WordSet | null;
   dictionary: Dictionary;
@@ -25,7 +27,7 @@ export function StudyBanner({
   const quizLabel =
     quizCount > 0
       ? `${quizCount} ${pluralizePolish(quizCount, "pytanie", "pytania", "pytań")} ze zdań`
-      : "Uzupełnij zdanie z Tatoeba";
+      : "Uzupełnij zdanie";
 
   return (
     <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -42,7 +44,7 @@ export function StudyBanner({
             Codzienna powtórka
           </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
-            Według wyniku znajomości i terminu
+            {dueCount ? `Do powtórki · ${dueCount}` : "Wszystko powtórzone"}
           </span>
         </span>
         <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
@@ -58,10 +60,10 @@ export function StudyBanner({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-foreground">
-            Powtórka wszystkiego
+            Fiszki i pisanie
           </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
-            {count} {pluralizePolish(count, "fiszka", "fiszki", "fiszek")}
+            {count} {pluralizePolish(count, "fiszka", "fiszki", "fiszek")} · dyktando
           </span>
         </span>
         <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />

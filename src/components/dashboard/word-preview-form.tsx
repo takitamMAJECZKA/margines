@@ -23,7 +23,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DuplicateWordError, ValidationError } from "@/db/errors";
 import { createWord } from "@/db/words";
-import type { Dictionary, Word, WordSet } from "@/db/types";
+import type { Dictionary, Passage, Word, WordSet } from "@/db/types";
+import { PassageFields } from "./passage-fields";
 import { LANGUAGES } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 import { firstZodError, wordDraftSchema } from "@/lib/validation";
@@ -131,6 +132,7 @@ export function WordPreviewForm({
   const [saving, setSaving] = useState(false);
   const [manualTranslation, setManualTranslation] = useState(false);
   const [selectedSetIds, setSelectedSetIds] = useState(setIds);
+  const [passages, setPassages] = useState<Passage[]>([]);
 
   // Examples arrive after the translation preview opens. Falling back to the
   // first one keeps the selection valid without an extra render cycle.
@@ -165,6 +167,7 @@ export function WordPreviewForm({
     const selectedSource = usableExample?.source;
 
     const draft = {
+      passages,
       originalWord: enrichment.word,
       translation,
       exampleSentence: usableExample?.text ?? "",
@@ -348,7 +351,7 @@ export function WordPreviewForm({
           ) : null}
         </div>
 
-        <section className="grid gap-2.5" aria-labelledby="examples-heading">
+        {!dictionary.isNative && <section className="grid gap-2.5" aria-labelledby="examples-heading">
           <Label id="examples-heading">Przykład zdania</Label>
 
           {examples.length > 0 ? (
@@ -413,8 +416,9 @@ export function WordPreviewForm({
               ) : null}
             </div>
           )}
-        </section>
+        </section>}
 
+        <PassageFields dictionaryId={dictionary.id} value={passages} onChange={setPassages} />
         <fieldset className="grid gap-2.5 rounded-xl border border-border/80 bg-card/40 p-3.5">
           <legend className="px-1 text-sm font-medium">Zestawy</legend>
           {sets.length > 0 ? (

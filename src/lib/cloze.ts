@@ -11,7 +11,7 @@ export interface ClozeMatch {
 const ARTICLE_PATTERNS: Record<string, RegExp> = {
   de: /^(?:der|die|das|den|dem|des)\s+/i,
   es: /^(?:el|la|los|las|un|una|unos|unas)\s+/i,
-  fr: /^(?:le|la|les|l['’]|un|une|des)\s*/i,
+  fr: /^(?:(?:le|la|les|un|une|des)\s+|l['’])/i,
 };
 
 const DEFAULT_ARTICLE_PATTERN = /^(?:a|an|the)\s+/i;
@@ -121,8 +121,4 @@ export function clozeForWord(word: Word, language: string): ClozeMatch | null {
 
 export function clozeSentence(word: Word, language: string): string | null {
   return clozeForWord(word, language)?.sentence ?? null;
-}
-
-export function hasTatoebaExample(word: Word): boolean {
-  return Boolean(word.exampleSentence.trim()) && word.exampleSource === "Tatoeba";
 }

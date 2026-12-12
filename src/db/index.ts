@@ -6,6 +6,7 @@ import type {
   Dictionary,
   LookupCacheEntry,
   MetaEntry,
+  Review,
   SetWord,
   Word,
   WordSet,
@@ -18,6 +19,7 @@ class MarginesDatabase extends Dexie {
   lookups!: Table<LookupCacheEntry, string>;
   sets!: Table<WordSet, string>;
   setWords!: Table<SetWord, string>;
+  reviews!: Table<Review, string>;
 
   constructor() {
     super("margines");
@@ -110,6 +112,15 @@ class MarginesDatabase extends Dexie {
               : 0;
             word.lastAppearedAt ??= word.lastReviewedAt ?? null;
           });
+      });
+
+    // Keep legacy totals. Only new answers have reliable dates and modes.
+    this.version(6)
+      .stores({ reviews: "id, dictionaryId, wordId, reviewedAt" })
+      .upgrade(async (transaction) => {
+        await transaction.table<Word>("words").toCollection().modify((word) => {
+          word.lastDailyReviewAt = word.knowledgeScore > 0 ? word.lastReviewedAt : null;
+        });
       });
   }
 }

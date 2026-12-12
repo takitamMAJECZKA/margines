@@ -202,7 +202,9 @@ export async function deleteDictionary(id: string): Promise<void> {
     db.words,
     db.sets,
     db.setWords,
+    db.reviews,
     async () => {
+      await db.reviews.where("dictionaryId").equals(id).delete();
       await db.setWords.where("dictionaryId").equals(id).delete();
       await db.sets.where("dictionaryId").equals(id).delete();
       await db.words.where("dictionaryId").equals(id).delete();

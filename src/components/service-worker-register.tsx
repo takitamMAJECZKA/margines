@@ -23,7 +23,10 @@ export function ServiceWorkerRegister() {
 
       void (async () => {
         try {
-          const registrations = await navigator.serviceWorker.getRegistrations();
+          const registrations = (await navigator.serviceWorker.getRegistrations()).filter(
+            (registration) => [registration.active, registration.waiting, registration.installing]
+              .some((worker) => worker?.scriptURL === new URL("/sw.js", location.origin).href),
+          );
           if (registrations.length === 0) return;
 
           await Promise.all(
@@ -32,7 +35,7 @@ export function ServiceWorkerRegister() {
 
           if ("caches" in window) {
             const keys = await caches.keys();
-            await Promise.all(keys.map((key) => caches.delete(key)));
+            await Promise.all(keys.filter((key) => key.startsWith("margines-")).map((key) => caches.delete(key)));
           }
 
           window.location.reload();

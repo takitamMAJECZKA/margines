@@ -1,5 +1,5 @@
 import type { Word } from "@/db/types";
-import { clozeForWord, hasTatoebaExample } from "@/lib/cloze";
+import { clozeForWord } from "@/lib/cloze";
 import { normalizeWord } from "@/lib/utils";
 
 export interface QuizQuestion {
@@ -22,11 +22,9 @@ function shuffle<T>(items: T[]): T[] {
   return shuffled;
 }
 
-/** Words from the selected scope that can produce a Tatoeba cloze question. */
+/** Only ask about a saved example with an identifiable answer. */
 export function quizCandidateWords(words: Word[], language: string): Word[] {
-  return words.filter(
-    (word) => hasTatoebaExample(word) && clozeForWord(word, language) !== null,
-  );
+  return words.filter((word) => clozeForWord(word, language) !== null);
 }
 
 function uniqueWords(words: Word[]): Word[] {
