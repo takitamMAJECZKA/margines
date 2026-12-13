@@ -6,7 +6,8 @@ export class CloudError extends Error {
     super(
       (
         {
-          400: "Kod lub dane są niepoprawne. Sprawdź kod i jego ważność.",
+          400: "Link jest nieprawidłowy lub wygasł. Poproś o nową wiadomość.",
+          422: "Supabase odrzucił wysyłkę. Domyślna poczta działa tylko dla adresów zespołu projektu; pozostałe wymagają własnej usługi pocztowej.",
           401: "Zaloguj się ponownie, żeby wznowić synchronizację.",
           403: "Konto lub adres aplikacji się zmieniły. Zaloguj się ponownie.",
           409: "Dane na drugim urządzeniu się zmieniły. Ponów synchronizację.",

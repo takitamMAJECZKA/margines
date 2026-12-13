@@ -1,7 +1,7 @@
 # Konta, synchronizacja i szyfrowane kopie Marginesu
 
-Konta są opcjonalne. Rejestracja i logowanie używają tego samego kodu
-jednorazowego wysyłanego przez Supabase Auth. Aplikacja używa osobnej frazy
+Konta są opcjonalne. Rejestracja i logowanie używają jednorazowego linku
+wysyłanego przez Supabase Auth. Aplikacja używa osobnej frazy
 do szyfrowania na urządzeniu. Operator poczty i administrator bazy nie mają
 mechanizmu odzyskiwania tej frazy. Przy konfiguracji możesz wygenerować
 oddzielny klucz odzyskiwania. Zachowaj też niezależną kopię plikową.
@@ -49,22 +49,24 @@ i zakres zmian przed zatwierdzeniem. Aplikacja nie stosuje migracji przy starcie
 ## Konfiguracja Auth i serwera
 
 1. W Auth włącz rejestrację e-mailem i potwierdzanie adresu. Wyłącz anonimowe
-   logowanie. Ustaw właściwy adres aplikacji w Site URL i ogranicz dozwolone
-   przekierowania. Klient używa kodów bez przekierowania.
-2. W szablonach **Confirm signup** i **Magic link** zastosuj
-   [wiadomość z kodem](../supabase/templates/code.html) z `{{ .Token }}`.
-   Ustaw 8 cyfr, 600 sekund ważności i 60 sekund odstępu. Lokalne ustawienia
-   są w [config.toml](../supabase/config.toml). W hostowanym projekcie
-   skonfiguruj szablony osobno. Zobacz [logowanie kodem](https://supabase.com/docs/guides/auth/auth-email-passwordless)
-   i [szablony lokalne](https://supabase.com/docs/guides/local-development/customizing-email-templates).
-3. Na produkcji skonfiguruj dostawcę SMTP, limity Auth i ogranicz na hostingu
+   logowanie. Ustaw Site URL na origin aplikacji oraz dodaj ten adres do
+   dozwolonych przekierowań. Aplikacja przekazuje origin żądania do Supabase.
+2. Bez własnego SMTP Supabase wysyła domyślny link. Link wraca do aplikacji,
+   która wymienia go na sesję. Otwórz go w tej samej przeglądarce, w której
+   rozpoczęto logowanie. Domyślna poczta działa tylko dla adresów zespołu
+   projektu i ma limit 2 wiadomości na godzinę. Pozostałe adresy otrzymają
+   czytelny błąd w aplikacji.
+3. Przy własnym SMTP pozostaw w szablonach **Confirm signup** i **Magic link**
+   link potwierdzający Supabase (`{{ .ConfirmationURL }}`). Ten ekran logowania
+   działa przez link i nie pokazuje pola na kod.
+4. Na produkcji skonfiguruj dostawcę SMTP, limity Auth i ogranicz na hostingu
    ruch do `/api/account`. Aplikacja ma wspólny dla procesu limit 60 prób
-   wysłania i potwierdzenia kodu na minutę. Przy wielu instancjach potrzebna
+   wysłania i dokończenia logowania linkiem na minutę. Przy wielu instancjach potrzebna
    jest wspólna kontrola ruchu. Nie rejestruj treści żądań, odpowiedzi ani ciasteczek.
-4. W Data API udostępnij schemat `public`. Pozostaw `private` poza listą
+5. W Data API udostępnij schemat `public`. Pozostaw `private` poza listą
    udostępnionych schematów. W starszym wdrożeniu wycofaj funkcję Edge
    `username-login`. Usunięcie pliku z repozytorium nie usuwa zdalnej funkcji.
-5. Ustaw trzy zmienne serwera z [.env.example](../.env.example). Lokalnie
+6. Ustaw trzy zmienne serwera z [.env.example](../.env.example). Lokalnie
    wstaw wartości API URL i Publishable key z `status` do `.env.local`.
    Używaj wyłącznie klucza `sb_publishable_…`. Aplikacja odrzuca klucz
    administracyjny i stare klucze JWT. Uruchom ponownie proces aplikacji.

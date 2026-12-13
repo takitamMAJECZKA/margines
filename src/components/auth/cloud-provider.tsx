@@ -215,11 +215,32 @@ function initialMode() {
 export function CloudProvider({ children }: { children: ReactNode }) {
   const boot = useSyncExternalStore(subscribe, initialMode, () => null);
   const [access, setAccess] = useState<Access | null>(null);
+  const [finishingEmailLink, setFinishingEmailLink] = useState(false);
+  const emailLinkCode = useRef<string | null>(null);
   const { setTheme } = useTheme();
   const router = useRouter();
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (!code || emailLinkCode.current === code) return;
+    emailLinkCode.current = code;
+    setFinishingEmailLink(true);
+    void cloud({ action: "exchange", code })
+      .then(() => router.replace("/login"))
+      .catch(() => {
+        toast.error("Link jest nieprawidłowy lub wygasł. Poproś o nową wiadomość.");
+        router.replace("/login");
+      })
+      .finally(() => setFinishingEmailLink(false));
+  }, [router]);
   if (boot === null)
     return (
       <main className="grid min-h-dvh place-items-center font-display text-2xl">Margines</main>
+    );
+  if (finishingEmailLink)
+    return (
+      <main className="grid min-h-dvh place-items-center font-display text-2xl" role="status">
+        Potwierdzam adres e-mail…
+      </main>
     );
   if (access) return <ActiveAccount access={access}>{children}</ActiveAccount>;
   const login = location.pathname === "/login" || location.pathname === "/signup";

@@ -36,16 +36,29 @@ export async function POST(request: Request) {
   if (!input) return error(400);
   try {
     const client = await createClient(config, origin.protocol === "https:");
-    if (input.action === "code" || input.action === "verify") {
+    if (
+      input.action === "link" ||
+      input.action === "verify" ||
+      input.action === "exchange"
+    ) {
       if (!allowAuth()) return error(429);
-      if (input.action === "code") {
+      if (input.action === "link") {
         const { error: problem } = await client.auth.signInWithOtp({
           email: input.email,
-          options: { shouldCreateUser: true },
+          options: { shouldCreateUser: true, emailRedirectTo: origin.origin },
         });
+        if (problem?.code === "email_address_not_authorized")
+          return reply({ ok: false }, 422);
         if (problem?.status === 429) return error(429);
         if (problem && (!problem.status || problem.status >= 500)) return error(502);
+        if (problem) return error(400);
         return reply({ ok: true });
+      }
+      if (input.action === "exchange") {
+        const { error: problem } = await client.auth.exchangeCodeForSession(input.code);
+        if (problem?.status === 429) return error(429);
+        if (problem && (!problem.status || problem.status >= 500)) return error(502);
+        return problem ? error(400) : reply({ ok: true });
       }
       const { data, error: problem } = await client.auth.verifyOtp({
         type: "email",

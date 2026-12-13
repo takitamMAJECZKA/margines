@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Cloud, Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,7 @@ export function AccountAccess({
   onOpen: (session: SyncSession, email: string) => void;
 }) {
   const [account, setAccount] = useState<AccountInfo | null>(null);
-  const [step, setStep] = useState<"loading" | "email" | "code" | "key" | "offline" | "error">(
+  const [step, setStep] = useState<"loading" | "email" | "sent" | "key" | "offline" | "error">(
     "loading",
   );
   const [email, setEmail] = useState("");
@@ -39,7 +39,6 @@ export function AccountAccess({
   const [error, setError] = useState("");
   const [source, setSource] = useState("empty");
   const [guest, setGuest] = useState(false);
-  const token = useRef<HTMLInputElement>(null);
 
   async function identify() {
     let logoutFailed = null;
@@ -159,86 +158,76 @@ export function AccountAccess({
             : "Odblokuj słownik"
           : step === "offline"
             ? "Dostęp offline"
-            : step === "code"
+            : step === "sent"
               ? "Sprawdź pocztę"
               : "Twoje konto"}
       </h1>
       <section className="mt-5 grid gap-4 rounded-2xl border bg-card p-5 shadow-card">
         {step === "loading" && <p role="status">Sprawdzam konto…</p>}
-        {(step === "email" || step === "code") && (
+        {step === "email" && (
           <form
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
-                if (step === "email") {
-                  await cloud({ action: "code", email: email.trim() });
-                  setStep("code");
-                } else {
-                  const value = token.current!.value;
-                  token.current!.value = "";
-                  await cloud({ action: "verify", email: email.trim(), token: value });
-                  await identify();
-                }
+                await cloud({ action: "link", email: email.trim() });
+                setStep("sent");
               });
             }}
           >
-            {step === "email" ? (
-              <>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  Wpisz adres e-mail, żeby się zalogować lub założyć konto. Otrzymasz
-                  jednorazowy kod.
-                </p>
-                <label className="grid gap-1 text-sm font-medium">
-                  Adres e-mail
-                  <Input
-                    required
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    maxLength={254}
-                    disabled={busy}
-                  />
-                </label>
-              </>
-            ) : (
-              <>
-                <p className="break-words text-sm text-muted-foreground">
-                  Wpisz kod wysłany na <strong>{email}</strong>. Sprawdź też folder ze spamem.
-                </p>
-                <label className="grid gap-1 text-sm font-medium">
-                  Kod z e-maila
-                  <Input
-                    ref={token}
-                    required
-                    autoComplete="one-time-code"
-                    inputMode="numeric"
-                    pattern="[0-9]{6,10}"
-                    maxLength={10}
-                    disabled={busy}
-                  />
-                </label>
-              </>
-            )}
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Wpisz adres e-mail, żeby się zalogować lub założyć konto. Wyślemy Ci link do
+              potwierdzenia.
+            </p>
+            <label className="grid gap-1 text-sm font-medium">
+              Adres e-mail
+              <Input
+                required
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                maxLength={254}
+                disabled={busy}
+              />
+            </label>
             <Button type="submit" disabled={busy}>
               <Mail />
-              {busy ? "Proszę czekać…" : step === "email" ? "Wyślij kod" : "Potwierdź kod"}
+              {busy ? "Proszę czekać…" : "Wyślij link"}
             </Button>
-            {step === "code" && (
-              <Button
-                variant="ghost"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setStep("email");
-                  setError("");
-                }}
-              >
-                Zmień adres lub wyślij ponownie
-              </Button>
-            )}
           </form>
+        )}
+        {step === "sent" && (
+          <div className="grid gap-4">
+            <p className="break-words text-sm leading-relaxed text-muted-foreground">
+              Wysłaliśmy link na <strong>{email}</strong>. Otwórz wiadomość na tym samym
+              urządzeniu i w tej samej przeglądarce, w której rozpoczęto logowanie. Po kliknięciu
+              linku wrócisz do Marginesu. Sprawdź też folder ze spamem.
+            </p>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await cloud({ action: "link", email: email.trim() });
+                })
+              }
+            >
+              <Mail />
+              {busy ? "Proszę czekać…" : "Wyślij link ponownie"}
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setStep("email");
+                setError("");
+              }}
+            >
+              Zmień adres e-mail
+            </Button>
+          </div>
         )}
         {(step === "key" || step === "offline") && (
           <>
@@ -251,7 +240,7 @@ export function AccountAccess({
                 ? "Bez połączenia możesz otworzyć wcześniej zapisane dane. Synchronizacja poczeka na powrót sieci."
                 : create
                   ? "Ustal oddzielną frazę do szyfrowania słowników i postępu. Podasz ją także na innych urządzeniach."
-                  : "Podaj frazę szyfrującą tego konta. Kod e-mail nie zastąpi frazy."}
+                  : "Podaj frazę szyfrującą tego konta. Link e-mail nie zastąpi frazy."}
             </p>
             {create && account?.legacy && (
               <p className="rounded-xl border p-3 text-sm">

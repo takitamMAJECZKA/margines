@@ -20,7 +20,8 @@ const email = z.email().max(254);
 const owner = accountInfo.shape.owner;
 export const cloudRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
-  z.strictObject({ action: z.literal("code"), email }),
+  z.strictObject({ action: z.literal("link"), email }),
+  z.strictObject({ action: z.literal("exchange"), code: z.string().min(1).max(2048) }),
   z.strictObject({
     action: z.literal("verify"),
     email,
