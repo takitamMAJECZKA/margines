@@ -16,7 +16,7 @@ function error(status: number) {
   return reply({ ok: false }, status);
 }
 
-// Supplemental process-wide circuit breaker. Supabase enforces OTP issuance and verification limits.
+// Supplemental process-wide circuit breaker. Supabase also enforces auth limits.
 let windowStart = 0;
 let authRequests = 0;
 function allowAuth() {
@@ -37,37 +37,73 @@ export async function POST(request: Request) {
   try {
     const client = await createClient(config, origin.protocol === "https:");
     if (
-      input.action === "link" ||
-      input.action === "verify" ||
+      input.action === "signup" ||
+      input.action === "login" ||
+      input.action === "resend-confirmation" ||
+      input.action === "password-reset" ||
       input.action === "exchange"
     ) {
       if (!allowAuth()) return error(429);
-      if (input.action === "link") {
-        const { error: problem } = await client.auth.signInWithOtp({
+      if (input.action === "signup") {
+        const { data, error: problem } = await client.auth.signUp({
           email: input.email,
-          options: { shouldCreateUser: true, emailRedirectTo: origin.origin },
+          password: input.password,
+          options: { emailRedirectTo: origin.origin },
         });
         if (problem?.code === "email_address_not_authorized")
-          return reply({ ok: false }, 422);
+          return reply({ code: "EMAIL_NOT_AUTHORIZED" }, 422);
+        if (problem?.code === "weak_password")
+          return reply({ code: "WEAK_PASSWORD" }, 422);
         if (problem?.status === 429) return error(429);
         if (problem && (!problem.status || problem.status >= 500)) return error(502);
         if (problem) return error(400);
-        return reply({ ok: true });
+        return reply({ verified: Boolean(data.session) });
       }
-      if (input.action === "exchange") {
-        const { error: problem } = await client.auth.exchangeCodeForSession(input.code);
+      if (input.action === "login") {
+        const { error: problem } = await client.auth.signInWithPassword({
+          email: input.email,
+          password: input.password,
+        });
+        if (problem?.code === "email_not_confirmed")
+          return reply({ code: "EMAIL_NOT_CONFIRMED" }, 428);
         if (problem?.status === 429) return error(429);
         if (problem && (!problem.status || problem.status >= 500)) return error(502);
         return problem ? error(400) : reply({ ok: true });
       }
-      const { data, error: problem } = await client.auth.verifyOtp({
-        type: "email",
-        email: input.email,
-        token: input.token,
-      });
-      if (problem?.status === 429) return error(429);
-      if (problem || !data.session) return error(400);
-      return reply({ ok: true });
+      if (input.action === "resend-confirmation") {
+        const { error: problem } = await client.auth.resend({
+          type: "signup",
+          email: input.email,
+          options: { emailRedirectTo: origin.origin },
+        });
+        if (problem?.code === "email_address_not_authorized")
+          return reply({ code: "EMAIL_NOT_AUTHORIZED" }, 422);
+        if (problem?.status === 429) return error(429);
+        if (problem && (!problem.status || problem.status >= 500)) return error(502);
+        return problem ? error(400) : reply({ ok: true });
+      }
+      if (input.action === "password-reset") {
+        const { error: problem } = await client.auth.resetPasswordForEmail(input.email, {
+          redirectTo: origin.origin,
+        });
+        if (problem?.code === "email_address_not_authorized")
+          return reply({ code: "EMAIL_NOT_AUTHORIZED" }, 422);
+        if (problem?.status === 429) return error(429);
+        if (problem && (!problem.status || problem.status >= 500)) return error(502);
+        return problem ? error(400) : reply({ ok: true });
+      }
+      if (input.action === "exchange") {
+        const { data, error: problem } = await client.auth.exchangeCodeForSession(input.code);
+        if (problem?.status === 429) return error(429);
+        if (problem && (!problem.status || problem.status >= 500)) return error(502);
+        if (problem) return error(400);
+        const recovery = data.redirectType === "recovery";
+        if (!recovery) {
+          const { error: signOutError } = await client.auth.signOut({ scope: "local" });
+          if (signOutError) return error(502);
+        }
+        return reply({ recovery });
+      }
     }
     if (input.action === "logout") {
       const { error: problem } = await client.auth.signOut({ scope: "local" });
@@ -80,6 +116,14 @@ export async function POST(request: Request) {
     if (authError && (authError.status ?? 0) >= 500) return error(502);
     if (!user?.email || !user.email_confirmed_at || user.is_anonymous || authError)
       return error(401);
+    if (input.action === "update-password") {
+      const { error: problem } = await client.auth.updateUser({ password: input.password });
+      if (problem?.code === "weak_password")
+        return reply({ code: "WEAK_PASSWORD" }, 422);
+      if (problem?.status === 429) return error(429);
+      if (problem) return error(502);
+      return reply({ ok: true });
+    }
     const owner = config.project + "/" + user.id;
     if (input.action !== "status" && input.owner !== owner) return error(403);
     if (input.action === "write") {

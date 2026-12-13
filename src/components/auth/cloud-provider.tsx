@@ -16,11 +16,16 @@ import Dexie from "dexie";
 import { toast } from "sonner";
 import { bindAccount } from "@/db";
 import { LocalChange, type Resolution, type SyncSession } from "@/db/sync";
-import { CloudError, cloud } from "@/lib/cloud/client";
+import { CloudError, cloud, exchangeAuthCode } from "@/lib/cloud/client";
 import { SyncConflict } from "@/lib/cloud/merge";
 import { EncryptionError } from "@/lib/crypto/envelope";
 import { readUserPreferences, subscribeUserPreferences } from "@/lib/user-preferences";
-import { AccountAccess, ACTIVE_OWNER, LOCK, leaveAccount } from "./account-access";
+import {
+  AccountAccess,
+  ACTIVE_OWNER,
+  LOCK,
+  leaveAccount,
+} from "./account-access";
 
 type Access = { session: SyncSession; email: string };
 type Controls = {
@@ -224,10 +229,14 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     if (!code || emailLinkCode.current === code) return;
     emailLinkCode.current = code;
     setFinishingEmailLink(true);
-    void cloud({ action: "exchange", code })
-      .then(() => router.replace("/login"))
+    void exchangeAuthCode(code)
+      .then(({ recovery }) =>
+        router.replace(recovery ? "/login?reset=1" : "/login?verified=1"),
+      )
       .catch(() => {
-        toast.error("Link jest nieprawidłowy lub wygasł. Poproś o nową wiadomość.");
+        toast.error(
+          "Link jest nieprawidłowy lub wygasł. Jeśli potwierdzasz e-mail, spróbuj zalogować się hasłem; przy odzyskiwaniu hasła wyślij nowy link.",
+        );
         router.replace("/login");
       })
       .finally(() => setFinishingEmailLink(false));

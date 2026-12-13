@@ -1,7 +1,8 @@
 # Konta, synchronizacja i szyfrowane kopie Marginesu
 
-Konta są opcjonalne. Rejestracja i logowanie używają jednorazowego linku
-wysyłanego przez Supabase Auth. Aplikacja używa osobnej frazy
+Konta są opcjonalne. Rejestracja i logowanie używają adresu e-mail i hasła;
+nowe konta wymagają potwierdzenia adresu linkiem Supabase Auth. Zapomniane lub
+wcześniej bezhasłowe konto można odzyskać linkiem do ustawienia hasła. Aplikacja używa osobnej frazy
 do szyfrowania na urządzeniu. Operator poczty i administrator bazy nie mają
 mechanizmu odzyskiwania tej frazy. Przy konfiguracji możesz wygenerować
 oddzielny klucz odzyskiwania. Zachowaj też niezależną kopię plikową.
@@ -51,17 +52,19 @@ i zakres zmian przed zatwierdzeniem. Aplikacja nie stosuje migracji przy starcie
 1. W Auth włącz rejestrację e-mailem i potwierdzanie adresu. Wyłącz anonimowe
    logowanie. Ustaw Site URL na origin aplikacji oraz dodaj ten adres do
    dozwolonych przekierowań. Aplikacja przekazuje origin żądania do Supabase.
-2. Bez własnego SMTP Supabase wysyła domyślny link. Link wraca do aplikacji,
-   która wymienia go na sesję. Otwórz go w tej samej przeglądarce, w której
-   rozpoczęto logowanie. Domyślna poczta działa tylko dla adresów zespołu
+2. Bez własnego SMTP Supabase wysyła domyślny link potwierdzający. Aplikacja
+   wymienia go na sesję, kończy sesję rejestracji i prosi użytkownika o
+   zalogowanie hasłem. Otwórz go w tej samej przeglądarce, w której rozpoczęto
+   rejestrację. Domyślna poczta działa tylko dla adresów zespołu
    projektu i ma limit 2 wiadomości na godzinę. Pozostałe adresy otrzymają
    czytelny błąd w aplikacji.
-3. Przy własnym SMTP pozostaw w szablonach **Confirm signup** i **Magic link**
-   link potwierdzający Supabase (`{{ .ConfirmationURL }}`). Ten ekran logowania
-   działa przez link i nie pokazuje pola na kod.
+3. Przy własnym SMTP pozostaw w szablonach **Confirm signup**, **Magic link**
+   i **Reset password** link Supabase (`{{ .ConfirmationURL }}`). Logowanie
+   odbywa się hasłem; link służy wyłącznie do potwierdzenia adresu lub zmiany
+   hasła, a formularz nie pokazuje pola na kod.
 4. Na produkcji skonfiguruj dostawcę SMTP, limity Auth i ogranicz na hostingu
    ruch do `/api/account`. Aplikacja ma wspólny dla procesu limit 60 prób
-   wysłania i dokończenia logowania linkiem na minutę. Przy wielu instancjach potrzebna
+   operacji uwierzytelniania na minutę. Przy wielu instancjach potrzebna
    jest wspólna kontrola ruchu. Nie rejestruj treści żądań, odpowiedzi ani ciasteczek.
 5. W Data API udostępnij schemat `public`. Pozostaw `private` poza listą
    udostępnionych schematów. W starszym wdrożeniu wycofaj funkcję Edge

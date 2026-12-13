@@ -2,12 +2,13 @@ import { accountInfo, vaultRecord, type CloudRequest } from "./protocol";
 import { z } from "zod";
 
 export class CloudError extends Error {
-  constructor(public readonly status: number) {
+  constructor(public readonly status: number, public readonly code?: string) {
     super(
       (
         {
-          400: "Link jest nieprawidłowy lub wygasł. Poproś o nową wiadomość.",
-          422: "Supabase odrzucił wysyłkę. Domyślna poczta działa tylko dla adresów zespołu projektu; pozostałe wymagają własnej usługi pocztowej.",
+          400: "Nieprawidłowy e-mail lub hasło.",
+          422: "Nie udało się przetworzyć żądania.",
+          428: "Najpierw potwierdź adres e-mail. Wyślij ponownie wiadomość weryfikacyjną.",
           401: "Zaloguj się ponownie, żeby wznowić synchronizację.",
           403: "Konto lub adres aplikacji się zmieniły. Zaloguj się ponownie.",
           409: "Dane na drugim urządzeniu się zmieniły. Ponów synchronizację.",
@@ -18,6 +19,13 @@ export class CloudError extends Error {
         } as Record<number, string>
       )[status] ?? "Połączenie z chmurą jest niedostępne. Dane pozostają na urządzeniu.",
     );
+    if (code === "EMAIL_NOT_AUTHORIZED")
+      this.message =
+        "Domyślna poczta Supabase wysyła tylko do adresów zespołu projektu.";
+    if (code === "WEAK_PASSWORD")
+      this.message = "Hasło jest zbyt słabe. Wybierz dłuższe i trudniejsze do odgadnięcia.";
+    if (code === "EMAIL_NOT_CONFIRMED")
+      this.message = "Potwierdź adres e-mail, aby zalogować się hasłem.";
   }
 }
 
@@ -37,12 +45,22 @@ export async function cloud(input: CloudRequest): Promise<unknown> {
   } catch {
     throw new CloudError(0);
   }
-  if (!response.ok) throw new CloudError(response.status);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new CloudError(
+      response.status,
+      body && typeof body.code === "string" ? body.code : undefined,
+    );
+  }
   return response.json();
 }
 
 export async function currentAccount() {
   return accountInfo.parse(await cloud({ action: "status" }));
+}
+
+export async function exchangeAuthCode(code: string) {
+  return z.object({ recovery: z.boolean() }).parse(await cloud({ action: "exchange", code }));
 }
 
 export const transport = {

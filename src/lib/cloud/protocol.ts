@@ -17,16 +17,16 @@ export const accountInfo = z.strictObject({
 });
 export type AccountInfo = z.infer<typeof accountInfo>;
 const email = z.email().max(254);
+const password = z.string().min(8).max(128);
 const owner = accountInfo.shape.owner;
 export const cloudRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
-  z.strictObject({ action: z.literal("link"), email }),
+  z.strictObject({ action: z.literal("signup"), email, password }),
+  z.strictObject({ action: z.literal("login"), email, password }),
+  z.strictObject({ action: z.literal("resend-confirmation"), email }),
+  z.strictObject({ action: z.literal("password-reset"), email }),
+  z.strictObject({ action: z.literal("update-password"), password }),
   z.strictObject({ action: z.literal("exchange"), code: z.string().min(1).max(2048) }),
-  z.strictObject({
-    action: z.literal("verify"),
-    email,
-    token: z.string().regex(/^\d{6,10}$/),
-  }),
   z.strictObject({ action: z.literal("logout") }),
   z.strictObject({ action: z.literal("legacy"), owner }),
   z.strictObject({ action: z.literal("read"), owner, full: z.boolean() }),

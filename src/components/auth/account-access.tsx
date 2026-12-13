@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Cloud, Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { z } from "zod";
 import { db } from "@/db";
 import { makeBackup, validateBackup, BackupError } from "@/db/backup";
 import { AccountInUse, openAccount, type SyncSession } from "@/db/sync";
@@ -31,14 +32,31 @@ export function AccountAccess({
   onOpen: (session: SyncSession, email: string) => void;
 }) {
   const [account, setAccount] = useState<AccountInfo | null>(null);
-  const [step, setStep] = useState<"loading" | "email" | "sent" | "key" | "offline" | "error">(
-    "loading",
-  );
+  const [step, setStep] = useState<
+    "loading" | "auth" | "verify" | "recovery" | "password-reset" | "key" | "offline" | "error"
+  >("loading");
+  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [verificationEmailSent, setVerificationEmailSent] = useState(false);
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [source, setSource] = useState("empty");
   const [guest, setGuest] = useState(false);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      if (window.location.pathname === "/signup") setAuthMode("signup");
+      const search = new URLSearchParams(window.location.search);
+      if (search.get("verified") === "1")
+        setNotice("Adres e-mail potwierdzony. Zaloguj się hasłem.");
+      else if (search.get("passwordUpdated") === "1")
+        setNotice("Hasło zostało zmienione. Zaloguj się nowym hasłem.");
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   async function identify() {
     let logoutFailed = null;
@@ -62,6 +80,10 @@ export function AccountAccess({
     try {
       const data = await currentAccount();
       setAccount(data);
+      if (new URLSearchParams(window.location.search).get("reset") === "1") {
+        setStep("password-reset");
+        return;
+      }
       setSource(data.legacy ? "legacy" : "empty");
       setGuest(
         !data.vault &&
@@ -72,7 +94,7 @@ export function AccountAccess({
       setStep("key");
     } catch (cause) {
       if (cause instanceof CloudError && cause.status === 401) {
-        setStep("email");
+        setStep("auth");
         return;
       }
       if (remembered && cause instanceof CloudError && [0, 502, 503].includes(cause.status)) {
@@ -95,6 +117,7 @@ export function AccountAccess({
     if (busy) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await action();
     } catch (cause) {
@@ -158,26 +181,66 @@ export function AccountAccess({
             : "Odblokuj słownik"
           : step === "offline"
             ? "Dostęp offline"
-            : step === "sent"
+            : step === "verify"
+              ? "Potwierdź e-mail"
+            : step === "recovery"
               ? "Sprawdź pocztę"
+              : step === "password-reset"
+                ? "Ustaw nowe hasło"
               : "Twoje konto"}
       </h1>
       <section className="mt-5 grid gap-4 rounded-2xl border bg-card p-5 shadow-card">
         {step === "loading" && <p role="status">Sprawdzam konto…</p>}
-        {step === "email" && (
+        {step === "auth" && (
           <form
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
+              if (authMode === "signup" && password !== passwordConfirmation) {
+                setError("Wpisane hasła nie są takie same.");
+                return;
+              }
               void run(async () => {
-                await cloud({ action: "link", email: email.trim() });
-                setStep("sent");
+                if (authMode === "signup") {
+                  const result = z
+                    .object({ verified: z.boolean() })
+                    .parse(
+                      await cloud({
+                        action: "signup",
+                        email: email.trim(),
+                        password,
+                      }),
+                    );
+                  setPassword("");
+                  setPasswordConfirmation("");
+                  if (result.verified) {
+                    await identify();
+                  } else {
+                    setVerificationEmailSent(true);
+                    setStep("verify");
+                  }
+                  return;
+                }
+                try {
+                  await cloud({ action: "login", email: email.trim(), password });
+                } catch (cause) {
+                  if (cause instanceof CloudError && cause.code === "EMAIL_NOT_CONFIRMED") {
+                    setVerificationEmailSent(false);
+                    setPassword("");
+                    setStep("verify");
+                    return;
+                  }
+                  throw cause;
+                }
+                setPassword("");
+                await identify();
               });
             }}
           >
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Wpisz adres e-mail, żeby się zalogować lub założyć konto. Wyślemy Ci link do
-              potwierdzenia.
+              {authMode === "login"
+                ? "Zaloguj się adresem e-mail i hasłem."
+                : "Utwórz konto. Wyślemy link, aby potwierdzić Twój adres e-mail."}
             </p>
             <label className="grid gap-1 text-sm font-medium">
               Adres e-mail
@@ -191,25 +254,131 @@ export function AccountAccess({
                 disabled={busy}
               />
             </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Hasło
+              <Input
+                required
+                type="password"
+                autoComplete={authMode === "signup" ? "new-password" : "current-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                maxLength={128}
+                disabled={busy}
+              />
+            </label>
+            {authMode === "signup" && (
+              <label className="grid gap-1 text-sm font-medium">
+                Powtórz hasło
+                <Input
+                  required
+                  type="password"
+                  autoComplete="new-password"
+                  value={passwordConfirmation}
+                  onChange={(e) => setPasswordConfirmation(e.target.value)}
+                  minLength={8}
+                  maxLength={128}
+                  disabled={busy}
+                />
+              </label>
+            )}
             <Button type="submit" disabled={busy}>
               <Mail />
-              {busy ? "Proszę czekać…" : "Wyślij link"}
+              {busy
+                ? "Proszę czekać…"
+                : authMode === "login"
+                  ? "Zaloguj się"
+                  : "Utwórz konto"}
             </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAuthMode(authMode === "login" ? "signup" : "login");
+                setPassword("");
+                setPasswordConfirmation("");
+                setError("");
+              }}
+            >
+              {authMode === "login" ? "Nie masz konta? Utwórz konto" : "Masz konto? Zaloguj się"}
+            </Button>
+            {authMode === "login" && (
+              <Button
+                variant="ghost"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!email.trim()) {
+                    setError("Najpierw wpisz adres e-mail.");
+                    return;
+                  }
+                  void run(async () => {
+                    await cloud({ action: "password-reset", email: email.trim() });
+                    setStep("recovery");
+                  });
+                }}
+              >
+                Nie pamiętasz hasła? Ustaw nowe
+              </Button>
+            )}
           </form>
         )}
-        {step === "sent" && (
+        {step === "verify" && (
           <div className="grid gap-4">
             <p className="break-words text-sm leading-relaxed text-muted-foreground">
-              Wysłaliśmy link na <strong>{email}</strong>. Otwórz wiadomość na tym samym
-              urządzeniu i w tej samej przeglądarce, w której rozpoczęto logowanie. Po kliknięciu
-              linku wrócisz do Marginesu. Sprawdź też folder ze spamem.
+              {verificationEmailSent
+                ? "Wysłaliśmy link potwierdzający na "
+                : "Ten adres nie jest jeszcze potwierdzony. Wyślij link weryfikacyjny na "}
+              <strong>{email}</strong>. Otwórz go w tej samej przeglądarce, w której rozpoczęto
+              rejestrację. Po potwierdzeniu wróć do Marginesu i zaloguj się hasłem. Sprawdź też
+              folder ze spamem.
             </p>
             <Button
               type="button"
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  await cloud({ action: "link", email: email.trim() });
+                  await cloud({ action: "resend-confirmation", email: email.trim() });
+                  setVerificationEmailSent(true);
+                  setNotice("Wysłaliśmy ponownie link potwierdzający.");
+                })
+              }
+            >
+              <Mail />
+              {busy ? "Proszę czekać…" : "Wyślij link weryfikacyjny ponownie"}
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setStep("auth");
+                setAuthMode("login");
+                setPassword("");
+                setPasswordConfirmation("");
+                setError("");
+              }}
+            >
+              Wróć do logowania lub zmień adres
+            </Button>
+            {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+          </div>
+        )}
+        {step === "recovery" && (
+          <div className="grid gap-4">
+            <p className="break-words text-sm leading-relaxed text-muted-foreground">
+              Jeśli konto dla adresu <strong>{email}</strong> istnieje, wysłaliśmy link do
+              ustawienia hasła. Otwórz go w tej samej przeglądarce, w której rozpoczęto tę
+              operację. Po powrocie ustawisz nowe hasło.
+            </p>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await cloud({ action: "password-reset", email: email.trim() });
+                  setNotice("Wysłaliśmy ponownie link do ustawienia hasła.");
                 })
               }
             >
@@ -221,13 +390,66 @@ export function AccountAccess({
               type="button"
               disabled={busy}
               onClick={() => {
-                setStep("email");
+                setStep("auth");
+                setAuthMode("login");
+                setPassword("");
                 setError("");
               }}
             >
-              Zmień adres e-mail
+              Wróć do logowania
             </Button>
+            {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
           </div>
+        )}
+        {step === "password-reset" && (
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (password !== passwordConfirmation) {
+                setError("Wpisane hasła nie są takie same.");
+                return;
+              }
+              void run(async () => {
+                await cloud({ action: "update-password", password });
+                await cloud({ action: "logout" });
+                window.location.replace("/login?passwordUpdated=1");
+              });
+            }}
+          >
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Ustaw nowe hasło. Będzie potrzebne przy następnym logowaniu.
+            </p>
+            <label className="grid gap-1 text-sm font-medium">
+              Nowe hasło
+              <Input
+                required
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                maxLength={128}
+                disabled={busy}
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Powtórz nowe hasło
+              <Input
+                required
+                type="password"
+                autoComplete="new-password"
+                value={passwordConfirmation}
+                onChange={(e) => setPasswordConfirmation(e.target.value)}
+                minLength={8}
+                maxLength={128}
+                disabled={busy}
+              />
+            </label>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Proszę czekać…" : "Zapisz nowe hasło"}
+            </Button>
+          </form>
         )}
         {(step === "key" || step === "offline") && (
           <>
@@ -294,6 +516,11 @@ export function AccountAccess({
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
+          </p>
+        )}
+        {notice && step === "auth" && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {notice}
           </p>
         )}
         {step === "error" && (
