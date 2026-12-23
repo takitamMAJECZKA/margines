@@ -14,12 +14,13 @@ Przed zmianą telefonu lub wyczyszczeniem danych witryny wybierz
 1. Wybierz słowniki na ekranie startowym. Dostępne są angielski, francuski,
    hiszpański i niemiecki z polskim tłumaczeniem oraz polski z definicjami
    z Wikisłownika. Możesz mieć po jednym słowniku dla każdego języka.
-2. Wybierz **Dodaj słowo**. W słowniku obcojęzycznym możesz zacząć również
-   od polskiego znaczenia, jeśli działa automatyczne tłumaczenie. Ustawienia
-   pozwalają zmienić domyślny język wpisywania.
-3. Sprawdź propozycję i popraw znaczenie. Gdy nie masz połączenia lub klucza
-   dostawcy, zacznij od słowa w języku słownika i wpisz tłumaczenie ręcznie.
-   Propozycja przykładu może pojawić się już po zapisie.
+2. Na stronie głównej wpisz słowo lub wyrażenie i wybierz **Sprawdź**.
+   W słowniku obcojęzycznym możesz też wybrać polski język wpisywania.
+   Ustawienia pozwalają zmienić domyślny język wpisywania.
+3. Sprawdź znaczenie i w razie potrzeby odsłuchaj wymowę przed zapisem.
+   Aby wpisać własne znaczenie lub zapisać słowo offline, wybierz
+   **Dodaj słowo ręcznie**. Propozycja przykładu z automatycznego wyszukiwania
+   może się pojawić już po zapisie.
 4. Wybierz **Dodaj fragment książki**, żeby zapisać tytuł, stronę lub rozdział,
    cytat i znaczenie w tym miejscu. Kolejny fragment dla tego samego słowa
    dodasz w edycji. Tylko tytuł jest wymagany.
@@ -30,6 +31,8 @@ Przed zmianą telefonu lub wyczyszczeniem danych witryny wybierz
 
 Wyszukiwanie obejmuje słowa, znaczenia, przykłady i fragmenty lektur. Własne
 zestawy działają niezależnie od książek. Usunięcie zestawu zachowuje słowa.
+Listę można filtrować według terminu powtórki lub obecności fragmentu lektury
+i sortować alfabetycznie, od najnowszych albo według terminu powtórki.
 Przesunięcie w prawo otwiera edycję, a w lewo usuwa słowo. **Cofnij**
 przywraca też przypisania i historię odpowiedzi.
 
@@ -75,9 +78,9 @@ wszystkie oraz zakres 7 albo 30 dni.
 ## Konto i synchronizacja
 
 Na ekranie startowym lub w **Ustawieniach** wybierz **Zaloguj się lub załóż konto**.
-Wpisz adres e-mail i jednorazowy kod. Przy pierwszym logowaniu wybierz osobną
+Zaloguj się adresem e-mail i hasłem. Przy pierwszym logowaniu wybierz osobną
 frazę szyfrującą. Zapisz ją w menedżerze haseł. Na nowym urządzeniu po
-zalogowaniu podaj tę samą frazę. Kod z poczty nie odszyfruje słownika.
+zalogowaniu podaj tę samą frazę, aby odszyfrować słownik.
 
 Wybierz **Utwórz klucz odzyskiwania**, jeśli chcesz mieć drugi sposób
 odblokowania danych. Zapisz klucz poza urządzeniem, oddzielnie od frazy.

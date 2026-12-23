@@ -37,7 +37,7 @@
 }
 
 :root {
-  --background: #f8f5ef;
+  --background: #f7f5ef;
   --foreground: #221e18;
   --card: #fffdf9;
   --card-foreground: #221e18;
@@ -48,7 +48,7 @@
   --secondary: #efe8dc;
   --secondary-foreground: #3f392f;
   --muted: #f1ece3;
-  --muted-foreground: #756c5f;
+  --muted-foreground: #655d51;
   --accent: #f2e8d5;
   --accent-foreground: #49381d;
   --destructive: #b3261e;
@@ -56,7 +56,7 @@
   --border: #e4dccd;
   --input: #dcd2c0;
   --ring: #2d5b4c;
-  --radius: 0.9rem;
+  --radius: 0.625rem;
 }
 
 .dark {

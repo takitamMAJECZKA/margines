@@ -10,18 +10,14 @@ export function EmptyDictionary({
   onAdd: () => void;
 }) {
   return (
-    <div className="mt-10 rounded-3xl border border-dashed border-border bg-card/35 px-6 py-14 text-center">
-      <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-border bg-card text-primary shadow-card">
+    <div className="rounded-lg border border-dashed border-border bg-card/35 px-5 py-7">
+      <div className="flex size-10 items-center justify-center rounded-md bg-primary/10 text-primary">
         <BookOpen className="size-6" aria-hidden="true" />
       </div>
-      <h2 className="mt-5 font-display text-2xl font-medium tracking-tight">
-        Pusty margines
-      </h2>
-      <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-        Słownik „{dictionaryName}” nie ma jeszcze słów. Dodaj pierwsze słowo
-        zapisane podczas czytania.
+      <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
+        Słownik „{dictionaryName}” nie ma jeszcze zapisanych słów.
       </p>
-      <Button onClick={onAdd} className="mt-6">
+      <Button onClick={onAdd} variant="outline" className="mt-4">
         <Plus />
         Dodaj pierwsze słowo
       </Button>

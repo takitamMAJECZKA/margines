@@ -8,6 +8,8 @@ import {
   Loader2,
   Save,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,11 +21,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DuplicateWordError, ValidationError } from "@/db/errors";
 import { createWord } from "@/db/words";
 import type { Dictionary, Passage, Word, WordSet } from "@/db/types";
+import { useSpeech } from "@/hooks/use-speech";
 import { PassageFields } from "./passage-fields";
 import { LANGUAGES } from "@/lib/languages";
 import { cn } from "@/lib/utils";
@@ -96,6 +100,7 @@ function ExampleCard({
 interface WordPreviewFormProps {
   dictionary: Dictionary;
   enrichment: EnrichResponse;
+  manual?: boolean;
   setIds?: string[];
   sets?: WordSet[];
   retrying: boolean;
@@ -111,6 +116,7 @@ interface WordPreviewFormProps {
 export function WordPreviewForm({
   dictionary,
   enrichment,
+  manual = false,
   setIds = [],
   sets = [],
   retrying,
@@ -124,6 +130,8 @@ export function WordPreviewForm({
 }: WordPreviewFormProps) {
   const examples = enrichment.examples.slice(0, 1);
   const firstExample = examples[0];
+  const speech = useSpeech();
+  const [originalWord, setOriginalWord] = useState(enrichment.word);
   const [translation, setTranslation] = useState(enrichment.translation.text ?? "");
   const [selectedId, setSelectedId] = useState<ExampleSelection>(
     firstExample?.id ?? null,
@@ -145,7 +153,7 @@ export function WordPreviewForm({
     selectedExample && selectedExample.translation.trim()
       ? selectedExample
       : undefined;
-  const needsExampleSearch = !dictionary.isNative && !usableExample;
+  const needsExampleSearch = !manual && !dictionary.isNative && !usableExample;
 
   function selectExample(example: AuthenticExample) {
     setSelectedId(example.id);
@@ -168,7 +176,7 @@ export function WordPreviewForm({
 
     const draft = {
       passages,
-      originalWord: enrichment.word,
+      originalWord,
       translation,
       exampleSentence: usableExample?.text ?? "",
       exampleTranslation: usableExample?.translation ?? "",
@@ -195,7 +203,7 @@ export function WordPreviewForm({
     try {
       const savedWord = await createWord(dictionary.id, parsed.data, selectedSetIds);
       onSaved(savedWord);
-      toast.success(`Dodano „${enrichment.word}” do słownika`);
+      toast.success(`Dodano „${savedWord.originalWord}” do słownika`);
       onClose();
     } catch (error) {
       if (error instanceof DuplicateWordError || error instanceof ValidationError) {
@@ -221,7 +229,7 @@ export function WordPreviewForm({
   return (
     <>
       <DialogHeader>
-        <Button
+        {!manual && <Button
           type="button"
           variant="ghost"
           size="sm"
@@ -230,8 +238,8 @@ export function WordPreviewForm({
         >
           <ArrowLeft />
           Zmień słowo
-        </Button>
-        {!dictionary.isNative ? (
+        </Button>}
+        {!manual && !dictionary.isNative ? (
           <Button
             type="button"
             variant="ghost"
@@ -242,26 +250,43 @@ export function WordPreviewForm({
             Zmień język wpisywania
           </Button>
         ) : null}
-        <DialogTitle>Sprawdź i zapisz</DialogTitle>
+        <DialogTitle>{manual ? "Dodaj słowo ręcznie" : "Sprawdź i zapisz"}</DialogTitle>
         <DialogDescription>
-          Popraw tłumaczenie i, jeśli jest, sprawdź przykładowe zdanie. Możesz
-          też zapisać słowo od razu — przykład dołączymy w tle.
+          {manual
+            ? "Wpisz słowo i jego znaczenie. Możesz też dodać fragment lektury."
+            : "Sprawdź znaczenie i zapisz słowo. Jeśli znajdziemy przykład, dołączymy go do fiszki."}
         </DialogDescription>
       </DialogHeader>
 
-      <div className="rounded-2xl border border-border/80 bg-muted/45 px-4 py-3.5">
+      {!manual && <div className="rounded-xl border border-border/80 bg-muted/45 px-4 py-3.5">
         <p className="text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
           Nowe słowo
         </p>
-        <p className="mt-1 font-display text-3xl leading-tight font-medium tracking-[-0.025em]">
-          {enrichment.word}
-        </p>
+        <div className="mt-1 flex items-start justify-between gap-2">
+          <p lang={dictionary.sourceLanguage} className="min-w-0 wrap-break-word font-display text-3xl leading-tight font-medium tracking-[-0.025em]">
+            {enrichment.word}
+          </p>
+          <Button type="button" variant="ghost" size="icon-sm"
+            aria-label={speech.speakingKey ? "Zatrzymaj wymowę" : "Posłuchaj wymowy"}
+            title={speech.speakingKey ? "Zatrzymaj wymowę" : "Posłuchaj wymowy"}
+            onClick={() => speech.speakingKey ? speech.stop() : speech.speak(enrichment.word, dictionary.sourceLanguage)}>
+            {speech.speakingKey ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+          </Button>
+        </div>
         {enrichment.articleApplied ? (
           <p className="mt-1 text-xs text-muted-foreground">Dodano rodzajnik „{enrichment.word.split(" ")[0]}” z Wikisłownika.</p>
         ) : null}
-      </div>
+      </div>}
 
       <form onSubmit={handleSave} className="grid gap-6">
+        {manual && (
+          <div className="grid gap-2">
+            <Label htmlFor="manual-word">Słowo lub wyrażenie</Label>
+            <Input id="manual-word" lang={dictionary.sourceLanguage} value={originalWord}
+              onChange={(event) => { setOriginalWord(event.target.value); setFormError(null); }}
+              maxLength={80} required autoFocus />
+          </div>
+        )}
         <div className="grid gap-2">
           <Label htmlFor="word-translation">
             {dictionary.isNative ? "Definicja po polsku" : `Tłumaczenie na ${targetLanguage}`}{" "}
@@ -284,7 +309,7 @@ export function WordPreviewForm({
             }
             className="min-h-16"
           />
-              {translation && !translationError ? (
+          {translation && !translationError && !manual ? (
             <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <Sparkles className="size-3 text-emerald-600 dark:text-emerald-400" />
                   {enrichment.reverseLookup

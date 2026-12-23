@@ -97,7 +97,7 @@ export async function POST(request: Request) {
         if (problem?.status === 429) return error(429);
         if (problem && (!problem.status || problem.status >= 500)) return error(502);
         if (problem) return error(400);
-        const recovery = data.redirectType === "recovery";
+        const recovery = "redirectType" in data && data.redirectType === "recovery";
         if (!recovery) {
           const { error: signOutError } = await client.auth.signOut({ scope: "local" });
           if (signOutError) return error(502);

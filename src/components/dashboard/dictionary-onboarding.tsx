@@ -6,7 +6,6 @@ import {
   Check,
   Loader2,
   Plus,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -24,44 +23,31 @@ const OPTIONS: Array<{
   code: LanguageCode;
   name: string;
   label: string;
-  description: string;
-  native?: boolean;
 }> = [
   {
     code: "pl",
     name: "Polski",
-    label: "Słownik ojczysty",
-    description:
-      "Jednojęzyczny słownik z definicjami z polskiego Wikisłownika. Bez tłumaczenia.",
-    native: true,
+    label: "Definicje z Wikisłownika",
   },
   {
     code: "es",
     name: "Hiszpański",
-    label: "Hiszpański → polski",
-    description:
-      "Tłumaczenie na polski, przykładowe zdanie i rodzajnik dla rzeczowników.",
+    label: "Tłumaczenia na polski",
   },
   {
     code: "en",
     name: "Angielski",
-    label: "Angielski → polski",
-    description:
-      "Tłumaczenie na polski, wymowa i przykładowe zdanie.",
+    label: "Tłumaczenia na polski",
   },
   {
     code: "de",
     name: "Niemiecki",
-    label: "Niemiecki → polski",
-    description:
-      "Tłumaczenie na polski, przykładowe zdanie i rodzajnik der/die/das dla rzeczowników.",
+    label: "Tłumaczenia na polski",
   },
   {
     code: "fr",
     name: "Francuski",
-    label: "Francuski → polski",
-    description:
-      "Tłumaczenie na polski, przykładowe zdanie i rodzajnik dla rzeczowników.",
+    label: "Tłumaczenia na polski",
   },
 ];
 
@@ -147,24 +133,19 @@ export function DictionaryOnboarding({
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-9 sm:px-6 sm:py-14">
       <div className="max-w-xl">
-        <p className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-          <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-          Pierwsze uruchomienie
-        </p>
-        <h1 className="mt-3 font-display text-[2.4rem] leading-[1.03] font-medium tracking-[-0.035em] sm:text-5xl">
+        <h1 className="font-display text-[2.4rem] leading-[1.08] font-medium tracking-[-0.035em] sm:text-5xl">
           Wybierz swoje słowniki
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
-          Zaznacz języki, których chcesz się uczyć. Polski jest słownikiem
-          ojczystym i korzysta z jednojęzycznych definicji. Kolejne słowniki
-          możesz dodać później.
+          Wybierz języki, w których czytasz. Zapiszesz w nich napotkane słowa,
+          ich znaczenia i fragmenty lektur. Kolejne słowniki możesz dodać później.
         </p>
       </div>
 
       <div
         role="group"
         aria-label="Słowniki do utworzenia"
-        className="mt-7 grid gap-2.5 sm:grid-cols-2"
+        className="mt-7 grid gap-2"
       >
         {OPTIONS.map((option) => {
           const active = selected.includes(option.code);
@@ -177,16 +158,16 @@ export function DictionaryOnboarding({
               aria-pressed={active}
               disabled={busy}
               className={cn(
-                "group grid w-full grid-cols-[auto_1fr_auto] items-start gap-3 rounded-2xl border p-4 text-left outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-70",
+                "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md border p-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70",
                 active
-                  ? "border-primary/45 bg-primary/[0.055] shadow-sm"
+                  ? "border-primary/45 bg-primary/[0.055]"
                   : "border-border bg-card/55 hover:border-primary/25 hover:bg-card",
               )}
             >
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex size-10 items-center justify-center rounded-xl border transition-colors",
+                  "flex size-9 items-center justify-center rounded-md border transition-colors",
                   active
                     ? "border-primary/30 bg-primary/10 text-primary"
                     : "border-border bg-muted/50 text-muted-foreground",
@@ -196,21 +177,11 @@ export function DictionaryOnboarding({
               </span>
 
               <span className="min-w-0">
-                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                   <span className="font-display text-xl leading-tight font-medium tracking-[-0.02em]">
                     {option.name}
                   </span>
-                  {option.native ? (
-                    <span className="rounded-full border border-primary/20 bg-primary/[0.07] px-2 py-0.5 text-[9px] font-semibold tracking-[0.1em] text-primary uppercase">
-                      Ojczysty
-                    </span>
-                  ) : null}
-                </span>
-                <span className="mt-0.5 block text-[11px] font-medium text-muted-foreground/90">
-                  {option.label}
-                </span>
-                <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">
-                  {option.description}
+                  <span className="text-xs text-muted-foreground">{option.label}</span>
                 </span>
               </span>
 

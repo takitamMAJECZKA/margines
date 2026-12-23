@@ -12,10 +12,10 @@ export function OfflineBadge() {
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-300"
+      className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-1.5 py-1 text-[11px] font-medium text-amber-800 sm:px-2.5 dark:text-amber-300"
     >
       <WifiOff className="size-3" aria-hidden="true" />
-      Offline
+      <span className="sr-only sm:not-sr-only">Offline</span>
     </span>
   );
 }

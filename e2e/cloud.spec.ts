@@ -4,9 +4,8 @@ const pass = "świt papier słownik zimowy 2026";
 async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Adres e-mail").fill("reader@example.test");
-  await page.getByRole("button", { name: "Wyślij kod" }).click();
-  await page.getByLabel("Kod z e-maila").fill("12345678");
-  await page.getByRole("button", { name: "Potwierdź kod" }).click();
+  await page.getByLabel("Hasło", { exact: true }).fill("fixture-account-password");
+  await page.getByRole("button", { name: "Zaloguj się", exact: true }).click();
   await expect(page.getByLabel("Fraza szyfrująca")).toBeEnabled();
   await expect(page.getByText("reader@example.test", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.cookie)).not.toContain("margines-dev");
@@ -21,7 +20,7 @@ async function unlock(page: Page, phrase = pass) {
   await page.getByRole("button", { name: "Odblokuj", exact: true }).click();
 }
 
-test("OTP, opt-in guest copy, two devices, offline edits, logout and guest isolation", async ({
+test("password login, opt-in guest copy, two devices, offline edits, logout and guest isolation", async ({
   page,
   browser,
 }) => {

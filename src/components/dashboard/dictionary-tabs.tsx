@@ -108,8 +108,8 @@ export function DictionaryTabs({
   }
 
   return (
-    <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b border-border/60 bg-background/90 backdrop-blur-lg">
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-3 sm:px-5">
+    <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 border-b bg-background">
+      <div className="mx-auto flex w-full max-w-6xl items-center gap-2 px-3 sm:px-7">
         <nav
           aria-label="Słowniki"
           className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-2.5"

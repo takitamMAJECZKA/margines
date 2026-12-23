@@ -14,12 +14,12 @@ import {
   ListPlus,
   MoreHorizontal,
   Pencil,
-  Plus,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/select-native";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,9 +38,9 @@ import {
   DICTIONARY_COLOR_HEX,
   languagePairLabel,
 } from "@/lib/languages";
-import type { ForeignLanguageCode } from "@/lib/languages";
+import type { ForeignLanguageCode, LanguageCode } from "@/lib/languages";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { dailyReviewWords } from "@/lib/learning";
+import { dailyReviewWords, dueAt, nextReview } from "@/lib/learning";
 import { quizCandidateWords } from "@/lib/quiz";
 import {
   isRecentSetId,
@@ -68,11 +68,15 @@ import {
   NoSearchResults,
 } from "./empty-states";
 import { RenameDictionaryDialog } from "./rename-dictionary-dialog";
+import { QuickLookup } from "./quick-lookup";
 import { SearchInput } from "./search-input";
 import { SetFormDialog } from "./set-form-dialog";
 import { StudyBanner } from "./study-banner";
 import { VocabularyItem } from "./vocabulary-item";
 import { WordSetTiles } from "./word-set-tiles";
+
+type WordFilter = "all" | "due" | "context";
+type WordOrder = "newest" | "alphabetical" | "review";
 
 export function Dashboard() {
   const now = useCurrentTime();
@@ -135,11 +139,18 @@ export function Dashboard() {
     setSearchState({ scopeKey, value });
   }
 
+  const [view, setView] = useState<{ scopeKey: string; filter: WordFilter; order: WordOrder }>({
+    scopeKey: "", filter: "all", order: "newest",
+  });
+  const filter = view.scopeKey === scopeKey ? view.filter : "all";
+  const order = view.scopeKey === scopeKey ? view.order : "newest";
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteDictionaryOpen, setDeleteDictionaryOpen] = useState(false);
-  const [addWordRequest, setAddWordRequest] = useState<{ initialWord: string } | null>(
+  const [addWordRequest, setAddWordRequest] = useState<{
+    initialWord: string; language?: LanguageCode; manual?: boolean;
+  } | null>(
     null,
   );
   const [setFormOpen, setSetFormOpen] = useState(false);
@@ -177,18 +188,23 @@ export function Dashboard() {
   const books = useMemo(() => booksForWords(allWords ?? []), [allWords]);
 
   const filteredWords = useMemo(() => {
-    if (!normalizedSearch) return words;
-
-    return words.filter((word) =>
-      [
+    const matches = words.filter((word) => {
+      if (filter === "due" && dueAt(word) > now) return false;
+      if (filter === "context" && !word.passages?.length) return false;
+      return !normalizedSearch || [
         word.originalWord,
         word.translation,
         word.exampleSentence,
         word.exampleTranslation,
         ...(word.passages ?? []).flatMap((item) => [item.title, item.quote, item.location, item.meaning]),
-      ].some((value) => foldForSearch(value).includes(normalizedSearch)),
-    );
-  }, [words, normalizedSearch]);
+      ].some((value) => foldForSearch(value).includes(normalizedSearch));
+    });
+    if (order === "alphabetical") {
+      return matches.sort((a, b) => a.originalWord.localeCompare(b.originalWord, selected?.sourceLanguage));
+    }
+    if (order === "review") return matches.sort((a, b) => dueAt(a) - dueAt(b));
+    return matches;
+  }, [words, normalizedSearch, filter, order, now, selected?.sourceLanguage]);
 
   const quizCount = useMemo(
     () =>
@@ -299,7 +315,7 @@ export function Dashboard() {
       {!selected ? (
         <NoDictionaries onCreate={() => setCreateOpen(true)} />
       ) : (
-        <main className="mx-auto w-full max-w-3xl px-4 sm:px-6">
+        <main className="mx-auto w-full max-w-6xl px-4 sm:px-8">
           <section className="pt-8 sm:pt-12">
             {activeSet ? (
               <div className="flex items-start justify-between gap-4">
@@ -453,143 +469,149 @@ export function Dashboard() {
               </div>
             )}
 
-            <div
-              className={`grid gap-2.5 sm:grid-cols-[1fr_auto] ${
-                activeSet ? "mt-5" : "mt-7"
-              }`}
-            >
-              <SearchInput value={search} onChange={updateSearch} />
-              <Button
-                type="button"
-                size="lg"
-                onClick={() =>
-                  openAddWord(
-                    filteredWords.length === 0 ? search.trim() : "",
-                  )
-                }
-                className="w-full sm:w-auto"
-              >
-                <Plus />
-                Dodaj słowo
-              </Button>
+            <div className="mt-6 grid items-start gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+              <QuickLookup
+                key={scopeKey}
+                dictionary={selected}
+                onLookup={(initialWord, language) => setAddWordRequest({ initialWord, language })}
+                onManual={() => setAddWordRequest({ initialWord: "", language: selected.sourceLanguage, manual: true })}
+              />
+              <StudyBanner
+                count={scopedWordCount}
+                dueCount={dailyReviewWords(words, now).length}
+                nextDue={nextReview(words, now)}
+                quizCount={quizCount}
+                wordSet={activeSet}
+                dictionary={selected}
+              />
             </div>
-
-            <StudyBanner
-              count={scopedWordCount}
-              dueCount={dailyReviewWords(words, now).length}
-              quizCount={quizCount}
-              wordSet={activeSet}
-              dictionary={selected}
-            />
-
-            {!activeSet && books.length > 0 && (
-              <section aria-label="Moje lektury" className="mt-7">
-                <h2 className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">Moje lektury</h2>
-                <ul className="mt-3 divide-y border-y">
-                  {books.map((book) => (
-                    <li key={book.id} className="flex items-center gap-3 py-3">
-                      <BookOpen className="size-5 shrink-0 text-primary" aria-hidden="true" />
-                      <button type="button" className="min-w-0 flex-1 text-left" title="Szukaj tytułu w słowniku"
-                        onClick={() => updateSearch(book.name)}>
-                        <span className="block break-words font-display text-lg">{book.name}</span>
-                        <span className="text-xs text-muted-foreground">{wordCountLabel(book.words.length)}</span>
-                      </button>
-                      <Button asChild size="sm" variant="outline">
-                        <Link href={{ pathname: "/study", query: { dictionary: selected.id, set: book.id } }}
-                          aria-label={`Ćwicz słowa z książki ${book.name}`}>Ćwicz</Link>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {activeSet ? null : (
-              <section className="mt-7" aria-labelledby="sets-heading">
-                <div className="mb-3">
-                  <h2
-                    id="sets-heading"
-                    className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase"
-                  >
-                    Zestawy
-                  </h2>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Grupuj słowa według rozdziałów lub tematów i ucz się tylko z
-                    wybranego zestawu.
-                  </p>
-                </div>
-                <WordSetTiles
-                  sets={sets}
-                  counts={setCounts}
-                  totalCount={totalWordCount}
-                  activeSetId={activeSetId}
-                  onSelect={selectSet}
-                  onCreate={() => {
-                    setEditingSet(null);
-                    setSetFormOpen(true);
-                  }}
-                  onAssign={setAssigningSet}
-                  onRename={(wordSet) => {
-                    setEditingSet(wordSet);
-                    setSetFormOpen(true);
-                  }}
-                  onDelete={setDeletingSet}
-                />
-              </section>
-            )}
           </section>
 
-          <section className="mt-9">
-            {scopedWordCount === 0 ? (
-              activeSet && !recentActive ? (
-                <EmptySet
-                  setName={activeSet.name}
+          <div className="mt-9 grid items-start gap-9 md:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+            <section id="slowa" aria-labelledby="words-heading" className="min-w-0 scroll-mt-34">
+              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="words-heading" className="font-display text-2xl tracking-tight">Zapisane słowa</h2>
+                <span role="status" className="text-xs text-muted-foreground">{wordCountLabel(filteredWords.length)}</span>
+              </div>
+              {scopedWordCount > 0 && (
+                <div className="mb-3 grid gap-2.5">
+                  <SearchInput value={search} onChange={updateSearch} />
+                  <div className="flex flex-wrap gap-2">
+                    <NativeSelect aria-label="Filtr słów" value={filter}
+                      onChange={(event) => setView({ scopeKey, order, filter: event.target.value as WordFilter })}
+                      className="h-9 rounded-md pl-2.5 text-sm shadow-none">
+                      <option value="all">Wszystkie słowa</option>
+                      <option value="due">Do powtórki</option>
+                      <option value="context">Z fragmentem lektury</option>
+                    </NativeSelect>
+                    <NativeSelect aria-label="Kolejność słów" value={order}
+                      onChange={(event) => setView({ scopeKey, filter, order: event.target.value as WordOrder })}
+                      className="h-9 rounded-md pl-2.5 text-sm shadow-none">
+                      <option value="newest">Najnowsze</option>
+                      <option value="alphabetical">Alfabetycznie</option>
+                      <option value="review">Termin powtórki</option>
+                    </NativeSelect>
+                  </div>
+                </div>
+              )}
+              {scopedWordCount === 0 ? (
+                activeSet && !recentActive ? (
+                  <EmptySet
+                    setName={activeSet.name}
+                    onAdd={() => openAddWord(search.trim())}
+                    onAssign={() => setAssigningSet(activeSet)}
+                  />
+                ) : (
+                  <EmptyDictionary
+                    dictionaryName={selected.name}
+                    onAdd={() => openAddWord()}
+                  />
+                )
+              ) : filteredWords.length === 0 ? (
+                filter !== "all" ? (
+                  <div className="border-y py-6">
+                    <p className="text-sm text-muted-foreground">Brak słów pasujących do wybranego filtra.</p>
+                    <Button type="button" className="mt-3" size="sm" variant="outline"
+                      onClick={() => setView({ scopeKey, order, filter: "all" })}>Wyczyść filtr</Button>
+                  </div>
+                ) : <NoSearchResults
+                  query={search.trim()}
+                  onClear={() => updateSearch("")}
                   onAdd={() => openAddWord(search.trim())}
-                  onAssign={() => setAssigningSet(activeSet)}
                 />
               ) : (
-                <EmptyDictionary
-                  dictionaryName={selected.name}
-                  onAdd={() => openAddWord()}
-                />
-              )
-            ) : filteredWords.length === 0 ? (
-              <NoSearchResults
-                query={search.trim()}
-                onClear={() => updateSearch("")}
-                onAdd={() => openAddWord(search.trim())}
-              />
-            ) : (
-              <>
-                <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-3">
-                  <h2 className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-                    {normalizedSearch
-                      ? `Wyniki · ${filteredWords.length}`
-                      : recentActive
-                        ? activeSet?.name ?? "Ostatnio dodane"
-                        : activeSet
-                          ? "Słowa w zestawie"
-                          : "Ostatnio dodane"}
-                  </h2>
-                  <span className="text-[11px] text-muted-foreground">
-                    {filteredWords.length}{" "}
-                    {filteredWords.length === 1 ? "słowo" : "słów"}
-                  </span>
-                </div>
-                <ul aria-label="Zapisane słowa">
+                <ul aria-label="Zapisane słowa" className="divide-y border-y">
                   {filteredWords.map((word) => (
                     <VocabularyItem
                       key={word.id}
                       word={word}
+                      language={selected.sourceLanguage}
+                      due={dueAt(word) <= now}
                       onEdit={setEditingWord}
                       onDelete={setDeletingWord}
                       onSwipeDelete={handleSwipeDelete}
                     />
                   ))}
                 </ul>
-              </>
+              )}
+            </section>
+            {!activeSet && (
+              <aside aria-label="Organizacja słownika" className="min-w-0 border-t pt-5 md:border-t-0 md:border-l md:pl-5 md:pt-0">
+                <section aria-labelledby="sets-heading">
+                  <div className="mb-3">
+                    <h2
+                      id="sets-heading"
+                      className="font-display text-xl"
+                    >
+                      Zestawy
+                    </h2>
+                  </div>
+                  <WordSetTiles
+                    sets={sets}
+                    counts={setCounts}
+                    totalCount={totalWordCount}
+                    activeSetId={activeSetId}
+                    onSelect={selectSet}
+                    onCreate={() => {
+                      setEditingSet(null);
+                      setSetFormOpen(true);
+                    }}
+                    onAssign={setAssigningSet}
+                    onRename={(wordSet) => {
+                      setEditingSet(wordSet);
+                      setSetFormOpen(true);
+                    }}
+                    onDelete={setDeletingSet}
+                  />
+                </section>
+                {books.length > 0 && (
+                  <section aria-label="Moje lektury" className="mt-7">
+                    <h2 className="font-display text-xl">Moje lektury</h2>
+                    <ul className="mt-3 divide-y border-y">
+                      {books.map((book) => (
+                        <li key={book.id} className="flex items-center gap-3 py-3">
+                          <BookOpen className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                          <button type="button" className="min-w-0 flex-1 text-left" title="Szukaj tytułu w słowniku"
+                            onClick={() => {
+                              setView({ scopeKey, order, filter: "all" });
+                              updateSearch(book.name);
+                              document.getElementById("slowa")?.scrollIntoView();
+                            }}>
+                            <span className="block break-words font-display text-lg">{book.name}</span>
+                            <span className="text-xs text-muted-foreground">{wordCountLabel(book.words.length)}</span>
+                          </button>
+                          <Button asChild size="sm" variant="outline">
+                            <Link href={{ pathname: "/study", query: { dictionary: selected.id, set: book.id } }}
+                              aria-label={`Ćwicz słowa z książki ${book.name}`}>Ćwicz</Link>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </aside>
             )}
-          </section>
+          </div>
 
           <DashboardFooter />
         </main>
@@ -653,6 +675,8 @@ export function Dashboard() {
             }}
             dictionary={selected}
             initialWord={addWordRequest?.initialWord ?? ""}
+            initialLanguage={addWordRequest?.language}
+            manual={addWordRequest?.manual}
             setIds={activeSet && !recentActive ? [activeSet.id] : []}
             sets={sets}
             onAdded={() => updateSearch("")}

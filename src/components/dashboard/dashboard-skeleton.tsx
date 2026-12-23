@@ -2,16 +2,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function DashboardSkeleton() {
   return (
-    <>
+    <div role="status" aria-label="Wczytywanie słownika">
       <div className="border-b border-border/60">
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-2 px-4 py-2.5 sm:px-8">
           <Skeleton className="h-9 w-28 rounded-full" />
           <Skeleton className="h-9 w-24 rounded-full" />
           <Skeleton className="ml-auto size-9 rounded-full" />
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-3xl px-4 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl px-4 sm:px-8">
         <section className="pt-9 sm:pt-12">
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
@@ -20,11 +20,10 @@ export function DashboardSkeleton() {
             </div>
             <Skeleton className="size-10 rounded-full" />
           </div>
-          <div className="mt-8 grid gap-2.5 sm:grid-cols-[1fr_auto]">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full sm:w-36" />
+          <div className="mt-6 grid gap-4 md:grid-cols-[1.8fr_1fr]">
+            <Skeleton className="h-48 w-full rounded-lg" />
+            <Skeleton className="h-36 w-full rounded-lg" />
           </div>
-          <Skeleton className="mt-3 h-[74px] w-full rounded-2xl" />
         </section>
 
         <div className="mt-10 space-y-7 border-t border-border/70 pt-6">
@@ -41,6 +40,6 @@ export function DashboardSkeleton() {
           ))}
         </div>
       </main>
-    </>
+    </div>
   );
 }

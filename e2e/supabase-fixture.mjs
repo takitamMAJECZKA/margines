@@ -22,10 +22,9 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/ready") return send({ ok: true });
   if (req.headers.apikey !== "sb_publishable_loopbackFixture") return send({}, 403);
   const input = raw ? JSON.parse(raw) : {};
-  if (url.pathname === "/auth/v1/otp" && input.email === user.email) return send({});
-  if (url.pathname === "/auth/v1/verify") {
-    if (input.email !== user.email || input.token !== "12345678" || input.type !== "email") {
-      return send({ message: "Invalid token" }, 400);
+  if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+    if (input.email !== user.email || input.password !== "fixture-account-password") {
+      return send({ message: "Invalid credentials" }, 400);
     }
     return send({
       access_token: "fixture-access",

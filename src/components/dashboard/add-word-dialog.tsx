@@ -60,6 +60,8 @@ interface AddWordDialogProps {
   dictionary: Dictionary;
   /** Prefills the word field, e.g. from a search with no results. */
   initialWord?: string;
+  initialLanguage?: LanguageCode;
+  manual?: boolean;
   /** Sets the new word is automatically added to. */
   setIds?: string[];
   /** Groups that can be selected while adding the word. */
@@ -72,29 +74,35 @@ export function AddWordDialog({
   onOpenChange,
   dictionary,
   initialWord = "",
+  initialLanguage,
+  manual = false,
   setIds = [],
   sets = [],
   onAdded,
 }: AddWordDialogProps) {
-  const [phase, setPhase] = useState<"input" | "preview">("input");
+  const [phase, setPhase] = useState<"input" | "preview">(manual ? "preview" : "input");
   const [word, setWord] = useState(initialWord);
   const [inputLanguage, setInputLanguage] = useState<LanguageCode>(
-    dictionary.isNative ||
+    initialLanguage ?? (dictionary.isNative ||
       readUserPreferences().defaultWordInputLanguage === "polish"
       ? "pl"
-      : dictionary.sourceLanguage,
+      : dictionary.sourceLanguage),
   );
   const [directionDialogOpen, setDirectionDialogOpen] = useState(false);
   const [inputError, setInputError] = useState<string | null>(null);
-  const [enrichment, setEnrichment] = useState<EnrichResponse | null>(null);
+  const [enrichment, setEnrichment] = useState<EnrichResponse | null>(() =>
+    manual ? manualEnrichment(initialWord) : null,
+  );
   const [examplesLoading, setExamplesLoading] = useState(false);
-  const [nativeLookupPending, setNativeLookupPending] = useState(false);
+  const [lookupPending, setLookupPending] = useState(false);
 
-  const enrichmentRef = useRef<EnrichResponse | null>(null);
+  const enrichmentRef = useRef(enrichment);
   const examplesAbortRef = useRef<AbortController | null>(null);
   const examplesRequestRef = useRef(0);
   const savedWordIdRef = useRef<string | null>(null);
   const autoStartedRef = useRef(false);
+  const lookupInFlightRef = useRef(false);
+  const closedRef = useRef(false);
 
   const sourceLanguage: ForeignLanguageCode | null = dictionary.isNative
     ? null
@@ -243,6 +251,18 @@ export function AddWordDialog({
   });
 
   async function runLookup(force: boolean) {
+    if (lookupInFlightRef.current) return;
+    lookupInFlightRef.current = true;
+    setLookupPending(true);
+    try {
+      await performLookup(force);
+    } finally {
+      lookupInFlightRef.current = false;
+      if (!closedRef.current) setLookupPending(false);
+    }
+  }
+
+  async function performLookup(force: boolean) {
     const parsedWord = wordTextSchema.safeParse(word);
     if (!parsedWord.success) {
       setInputError(parsedWord.error.issues[0]?.message ?? "Wpisz poprawne słowo.");
@@ -254,6 +274,7 @@ export function AddWordDialog({
 
     try {
       const duplicate = await findWordByText(dictionary.id, text);
+      if (closedRef.current) return;
       if (duplicate) {
         setInputError(
           `Słowo „${duplicate.originalWord}” już istnieje w tym słowniku.`,
@@ -261,6 +282,7 @@ export function AddWordDialog({
         return;
       }
     } catch (error) {
+      if (closedRef.current) return;
       console.error(error);
       setInputError("Nie udało się sprawdzić duplikatów. Spróbuj ponownie.");
       return;
@@ -269,9 +291,9 @@ export function AddWordDialog({
     cancelExamples();
 
     if (!sourceLanguage) {
-      setNativeLookupPending(true);
       try {
         const result = await fetchDefinition(text);
+        if (closedRef.current) return;
         setCurrentEnrichment({
           ...manualEnrichment(text),
           translation: {
@@ -282,9 +304,8 @@ export function AddWordDialog({
           definitions: result.definitions,
         });
       } catch (error) {
+        if (closedRef.current) return;
         setCurrentEnrichment(failedEnrichment(text, error instanceof ApiClientError ? error.message : "Nie udało się pobrać definicji."));
-      } finally {
-        setNativeLookupPending(false);
       }
       setPhase("preview");
       return;
@@ -292,6 +313,7 @@ export function AddWordDialog({
 
     try {
       const { response, key } = await lookupMutation.mutateAsync({ text, force });
+      if (closedRef.current) return;
 
       if (inputLanguage === "pl") {
         const duplicate =
@@ -299,6 +321,7 @@ export function AddWordDialog({
           (response.baseWord
             ? await findWordByText(dictionary.id, response.baseWord)
             : undefined);
+        if (closedRef.current) return;
         if (duplicate) {
           setInputError(`Słowo „${duplicate.originalWord}” już istnieje w tym słowniku.`);
           return;
@@ -315,6 +338,7 @@ export function AddWordDialog({
         void loadExamples(response.baseWord ?? response.word, key);
       }
     } catch (error) {
+      if (closedRef.current) return;
       const message =
         error instanceof ApiClientError
           ? error.message
@@ -350,15 +374,13 @@ export function AddWordDialog({
   }
 
   useEffect(() => {
-    if (!open || !initialWord.trim() || autoStartedRef.current) return;
+    if (!open || manual || !initialWord.trim() || autoStartedRef.current) return;
     autoStartedRef.current = true;
     void runLookup(false);
     // This dialog is keyed by dictionary and initialWord; the first render
     // already contains the exact lookup value that should be submitted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialWord, open]);
-
-  const lookupPending = lookupMutation.isPending || nativeLookupPending;
+  }, [initialWord, manual, open]);
 
   function handleInputSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -367,12 +389,14 @@ export function AddWordDialog({
   }
 
   function handleClose() {
+    closedRef.current = true;
     if (!savedWordIdRef.current) cancelExamples();
     onOpenChange(false);
   }
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
+      closedRef.current = true;
       if (!savedWordIdRef.current) cancelExamples();
       if (phase === "preview") {
         setPhase("input");
@@ -496,9 +520,9 @@ export function AddWordDialog({
               ) : null}
 
               {lookupPending ? (
-                <div className="flex items-center gap-2.5 rounded-xl border border-border bg-muted/50 px-3.5 py-3 text-xs text-muted-foreground">
+                <div role="status" className="flex items-center gap-2.5 rounded-xl border border-border bg-muted/50 px-3.5 py-3 text-xs text-muted-foreground">
                   <Loader2 className="size-4 animate-spin text-primary" />
-                  Szukam tłumaczenia…
+                  {dictionary.isNative ? "Szukam definicji…" : "Szukam tłumaczenia…"}
                 </div>
               ) : null}
 
@@ -524,9 +548,10 @@ export function AddWordDialog({
             key={enrichment.fetchedAt}
             dictionary={dictionary}
             enrichment={enrichment}
+            manual={manual}
             setIds={setIds}
             sets={sets}
-            retrying={lookupMutation.isPending}
+            retrying={lookupPending}
             examplesLoading={examplesLoading}
             onRetry={() => {
               void runLookup(true);
@@ -549,7 +574,7 @@ export function AddWordDialog({
                 void attachExampleIfEmpty(savedWord.id, firstExample);
               } else if (
                 !savedWord.exampleSentence &&
-                sourceLanguage &&
+                sourceLanguage && !manual &&
                 !examplesLoading
               ) {
                 // The word was saved without waiting for a sentence. Keep

@@ -4,6 +4,7 @@ import { CalendarDays, Clock3, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KnowledgeStars } from "@/components/knowledge-stars";
 import type { Word } from "@/db/types";
+import type { LanguageCode } from "@/lib/languages";
 import { cn, formatAddedDate } from "@/lib/utils";
 
 const SWIPE_TRIGGER = 76;
@@ -11,6 +12,8 @@ const MAX_SWIPE = 132;
 
 interface VocabularyItemProps {
   word: Word;
+  language: LanguageCode;
+  due: boolean;
   onEdit: (word: Word) => void;
   onDelete: (word: Word) => void;
   onSwipeDelete: (word: Word) => void;
@@ -25,6 +28,8 @@ interface DragState {
 
 export function VocabularyItem({
   word,
+  language,
+  due,
   onEdit,
   onDelete,
   onSwipeDelete,
@@ -123,7 +128,7 @@ export function VocabularyItem({
   }
 
   return (
-    <li className="group relative overflow-hidden rounded-xl">
+    <li className="group relative overflow-hidden">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 flex items-stretch justify-between"
@@ -167,7 +172,7 @@ export function VocabularyItem({
       >
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pr-1">
-            <h3 className="font-display text-[1.55rem] leading-tight font-medium tracking-[-0.02em] break-words">
+            <h3 lang={language} className="font-display text-[1.55rem] leading-tight font-medium tracking-[-0.02em] break-words">
               {word.originalWord}
             </h3>
             <span className="text-[15px] leading-relaxed text-muted-foreground">
@@ -178,13 +183,13 @@ export function VocabularyItem({
           {word.passages?.map(({ title, location, quote, meaning }, index) => (
             <blockquote key={index} className="mt-3 break-words border-l-2 border-primary/40 pl-3">
               <p className="text-xs font-medium text-primary">{title}{location && ` · ${location}`}</p>
-              {quote && <p className="mt-1 font-display text-base">„{quote}”</p>}
+              {quote && <p lang={language} className="mt-1 font-display text-base">„{quote}”</p>}
               {meaning && <p className="mt-1 text-sm text-muted-foreground">{meaning}</p>}
             </blockquote>
           ))}
           {hasExample ? (
             <blockquote className="mt-2.5 border-l-2 border-border/90 pl-3">
-              <p className="text-sm leading-relaxed text-foreground/85">
+              <p lang={language} className="text-sm leading-relaxed text-foreground/85">
                 „{word.exampleSentence}”
               </p>
               {word.exampleTranslation ? (
@@ -210,8 +215,8 @@ export function VocabularyItem({
             <KnowledgeStars score={word.knowledgeScore} />
             <span aria-hidden="true">·</span>
             <Clock3 className="size-3" aria-hidden="true" />
-            <span>
-              {word.lastReviewedAt
+            <span className={due ? "font-medium text-primary" : undefined}>
+              {due ? "Do powtórki" : word.lastReviewedAt
                 ? `Ostatnio ${new Intl.DateTimeFormat("pl-PL", {
                     day: "numeric",
                     month: "short",
@@ -223,7 +228,7 @@ export function VocabularyItem({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-start gap-0.5 transition-opacity sm:opacity-50 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+        <div className="flex shrink-0 items-start gap-0.5">
           <Button
             type="button"
             variant="ghost"
