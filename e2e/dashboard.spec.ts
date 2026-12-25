@@ -34,6 +34,8 @@ test("look up and save a word, then add a reading note without a provider", asyn
   await expect(page.getByRole("dialog")).toContainText("murmur");
   await page.getByRole("button", { name: "Zapisz słowo" }).click();
   await expect(page.getByRole("heading", { name: "murmur" })).toBeVisible();
+  await expect(lookup.getByLabel("Słowo lub wyrażenie")).toHaveValue("");
+  await expect(lookup.getByLabel("Język wpisywania")).toHaveValue("pl");
   expect(lookups.filter((endpoint) => endpoint === "/api/enrich")).toHaveLength(1);
 
   await page.unrouteAll({ behavior: "wait" });

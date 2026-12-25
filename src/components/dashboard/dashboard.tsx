@@ -130,6 +130,7 @@ export function Dashboard() {
   const recentActive = isRecentSetId(activeSetId);
 
   const scopeKey = `${selectedId ?? ""}:${activeSetId ?? "all"}`;
+  const [lookupDraft, setLookupDraft] = useState({ scopeKey: "", word: "" });
   const [searchState, setSearchState] = useState<{ scopeKey: string; value: string }>(
     { scopeKey: "", value: "" },
   );
@@ -473,6 +474,8 @@ export function Dashboard() {
               <QuickLookup
                 key={scopeKey}
                 dictionary={selected}
+                word={lookupDraft.scopeKey === scopeKey ? lookupDraft.word : ""}
+                onWordChange={(word) => setLookupDraft({ scopeKey, word })}
                 onLookup={(initialWord, language) => setAddWordRequest({ initialWord, language })}
                 onManual={() => setAddWordRequest({ initialWord: "", language: selected.sourceLanguage, manual: true })}
               />
@@ -679,7 +682,10 @@ export function Dashboard() {
             manual={addWordRequest?.manual}
             setIds={activeSet && !recentActive ? [activeSet.id] : []}
             sets={sets}
-            onAdded={() => updateSearch("")}
+            onAdded={() => {
+              setLookupDraft({ scopeKey, word: "" });
+              updateSearch("");
+            }}
           />
           <SetFormDialog
             key={`set-form-${editingSet?.id ?? "new"}-${

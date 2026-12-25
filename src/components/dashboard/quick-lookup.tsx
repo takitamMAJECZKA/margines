@@ -12,15 +12,18 @@ import { wordTextSchema } from "@/lib/validation";
 
 export function QuickLookup({
   dictionary,
+  word,
+  onWordChange,
   onLookup,
   onManual,
 }: {
   dictionary: Dictionary;
+  word: string;
+  onWordChange: (word: string) => void;
   onLookup: (word: string, language: LanguageCode) => void;
   onManual: () => void;
 }) {
   const id = useId();
-  const [word, setWord] = useState("");
   const [language, setLanguage] = useState<LanguageCode>(() =>
     dictionary.isNative || readUserPreferences().defaultWordInputLanguage === "polish"
       ? "pl"
@@ -63,7 +66,7 @@ export function QuickLookup({
         </div>
         <div className="flex gap-2">
           <Input aria-label="Słowo lub wyrażenie" lang={language} value={word}
-            onChange={(event) => { setWord(event.target.value); setError(""); }}
+            onChange={(event) => { onWordChange(event.target.value); setError(""); }}
             placeholder="Wpisz słowo lub wyrażenie" autoComplete="off" autoCapitalize="none"
             spellCheck={false} enterKeyHint="search" maxLength={80}
             aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
